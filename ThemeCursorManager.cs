@@ -5,9 +5,9 @@ using System.Runtime.InteropServices;
 namespace WinSeasonFX;
 
 /// <summary>
-/// Generates and applies high-DPI, anti-aliased seasonal cursor skins directly to
-/// Windows system cursors (Arrow, Hand, I-Beam) using Win32 SetSystemCursor, and
-/// cleanly restores the user's original Windows cursors on disable or exit.
+/// Generates and applies high-DPI, jewelry-grade faceted crystal cursor skins
+/// directly to Windows system cursors (Arrow, Hand, I-Beam) using Win32 SetSystemCursor,
+/// and cleanly restores the user's original Windows cursors on disable or exit.
 /// </summary>
 public static class ThemeCursorManager
 {
@@ -48,57 +48,133 @@ public static class ThemeCursorManager
     private static string? _appliedTheme;
     private static bool _isApplied;
 
-    private readonly record struct CursorPalette(
-        Color Top,
-        Color Bottom,
-        Color Outline,
-        Color Highlight,
-        Color Accent);
+    private readonly record struct CrystalStyle(
+        Color Stop0,        // Tip highlight
+        Color Stop1,        // Upper mid refraction
+        Color Stop2,        // Lower mid refraction
+        Color Stop3,        // Base afterglow
+        Color FacetCool,    // Upper-left / right cool glass tint
+        Color FacetWarm,    // Lower afterglow reflection tint
+        Color GlowCenter,   // Soft outer aura center
+        Color Bezel,        // Crisp outer contrast frame
+        Color Ridge,        // Internal glass facet ridge line
+        Color JewelFill,    // Accent charm fill
+        Color JewelStroke,  // Accent charm outline
+        string CharmKind);  // "diamond" | "snowflake" | "sakura" | "holly" | "moon" | "lantern"
 
-    private static CursorPalette PaletteFor(string theme) => theme switch
+    private static CrystalStyle StyleFor(string key) => key switch
     {
+        "winter" => new(
+            Stop0: Color.FromArgb(245, 244, 252, 255),
+            Stop1: Color.FromArgb(232, 180, 226, 255),
+            Stop2: Color.FromArgb(228, 122, 192, 250),
+            Stop3: Color.FromArgb(234, 178, 224, 255),
+            FacetCool: Color.FromArgb(145, 160, 224, 255),
+            FacetWarm: Color.FromArgb(135, 220, 244, 255),
+            GlowCenter: Color.FromArgb(72, 148, 214, 255),
+            Bezel: Color.FromArgb(232, 34, 72, 124),
+            Ridge: Color.FromArgb(215, 255, 255, 255),
+            JewelFill: Color.FromArgb(248, 236, 249, 255),
+            JewelStroke: Color.FromArgb(195, 42, 92, 148),
+            CharmKind: "snowflake"),
+
         "christmas" => new(
-            Color.FromArgb(255, 232, 68, 76),
-            Color.FromArgb(255, 168, 24, 36),
-            Color.FromArgb(255, 255, 224, 128),
-            Color.FromArgb(215, 255, 246, 214),
-            Color.FromArgb(255, 74, 210, 126)),
+            Stop0: Color.FromArgb(246, 255, 228, 222),
+            Stop1: Color.FromArgb(238, 236, 76, 84),
+            Stop2: Color.FromArgb(236, 176, 26, 44),
+            Stop3: Color.FromArgb(240, 248, 198, 108),
+            FacetCool: Color.FromArgb(150, 255, 196, 178),
+            FacetWarm: Color.FromArgb(155, 255, 218, 118),
+            GlowCenter: Color.FromArgb(70, 255, 198, 112),
+            Bezel: Color.FromArgb(240, 238, 196, 98), // brushed champagne gold bezel
+            Ridge: Color.FromArgb(215, 255, 242, 196),
+            JewelFill: Color.FromArgb(248, 86, 216, 134),
+            JewelStroke: Color.FromArgb(220, 255, 222, 120),
+            CharmKind: "holly"),
+
         "halloween" => new(
-            Color.FromArgb(255, 251, 146, 60),
-            Color.FromArgb(255, 126, 34, 206),
-            Color.FromArgb(255, 42, 18, 66),
-            Color.FromArgb(220, 255, 224, 178),
-            Color.FromArgb(255, 216, 180, 254)),
+            Stop0: Color.FromArgb(244, 242, 216, 255),
+            Stop1: Color.FromArgb(236, 176, 96, 248),
+            Stop2: Color.FromArgb(236, 92, 38, 168),
+            Stop3: Color.FromArgb(240, 252, 148, 56),
+            FacetCool: Color.FromArgb(150, 216, 160, 255),
+            FacetWarm: Color.FromArgb(160, 255, 168, 72),
+            GlowCenter: Color.FromArgb(72, 186, 110, 255),
+            Bezel: Color.FromArgb(236, 38, 18, 64),
+            Ridge: Color.FromArgb(205, 255, 226, 188),
+            JewelFill: Color.FromArgb(250, 255, 176, 64),
+            JewelStroke: Color.FromArgb(210, 74, 28, 124),
+            CharmKind: "moon"),
+
         "sakura" => new(
-            Color.FromArgb(255, 255, 208, 228),
-            Color.FromArgb(255, 236, 114, 160),
-            Color.FromArgb(255, 118, 38, 72),
-            Color.FromArgb(235, 255, 244, 250),
-            Color.FromArgb(255, 255, 232, 168)),
+            Stop0: Color.FromArgb(246, 255, 244, 250),
+            Stop1: Color.FromArgb(235, 255, 202, 228),
+            Stop2: Color.FromArgb(232, 242, 136, 180),
+            Stop3: Color.FromArgb(236, 255, 214, 196),
+            FacetCool: Color.FromArgb(145, 255, 216, 238),
+            FacetWarm: Color.FromArgb(150, 255, 196, 204),
+            GlowCenter: Color.FromArgb(70, 255, 176, 214),
+            Bezel: Color.FromArgb(228, 132, 48, 86),
+            Ridge: Color.FromArgb(220, 255, 250, 252),
+            JewelFill: Color.FromArgb(248, 255, 208, 230),
+            JewelStroke: Color.FromArgb(195, 168, 62, 104),
+            CharmKind: "sakura"),
+
         "summer" => new(
-            Color.FromArgb(255, 190, 242, 100),
-            Color.FromArgb(255, 22, 163, 74),
-            Color.FromArgb(255, 20, 68, 42),
-            Color.FromArgb(230, 244, 255, 214),
-            Color.FromArgb(255, 254, 240, 138)),
+            Stop0: Color.FromArgb(244, 244, 255, 222),
+            Stop1: Color.FromArgb(234, 176, 244, 132),
+            Stop2: Color.FromArgb(232, 56, 194, 142),
+            Stop3: Color.FromArgb(236, 248, 236, 126),
+            FacetCool: Color.FromArgb(145, 164, 248, 214),
+            FacetWarm: Color.FromArgb(150, 248, 242, 136),
+            GlowCenter: Color.FromArgb(70, 168, 244, 136),
+            Bezel: Color.FromArgb(230, 24, 78, 56),
+            Ridge: Color.FromArgb(215, 248, 255, 224),
+            JewelFill: Color.FromArgb(250, 254, 244, 140),
+            JewelStroke: Color.FromArgb(195, 34, 118, 72),
+            CharmKind: "diamond"),
+
         "autumn" => new(
-            Color.FromArgb(255, 253, 186, 116),
-            Color.FromArgb(255, 217, 70, 22),
-            Color.FromArgb(255, 92, 32, 12),
-            Color.FromArgb(230, 255, 240, 212),
-            Color.FromArgb(255, 251, 191, 36)),
+            Stop0: Color.FromArgb(246, 255, 242, 216),
+            Stop1: Color.FromArgb(236, 253, 192, 102),
+            Stop2: Color.FromArgb(236, 228, 102, 42),
+            Stop3: Color.FromArgb(238, 186, 46, 42),
+            FacetCool: Color.FromArgb(150, 255, 224, 152),
+            FacetWarm: Color.FromArgb(155, 255, 142, 82),
+            GlowCenter: Color.FromArgb(68, 251, 168, 82),
+            Bezel: Color.FromArgb(232, 98, 36, 16),
+            Ridge: Color.FromArgb(215, 255, 240, 204),
+            JewelFill: Color.FromArgb(250, 253, 206, 92),
+            JewelStroke: Color.FromArgb(200, 124, 46, 18),
+            CharmKind: "diamond"),
+
         "lunar" => new(
-            Color.FromArgb(255, 248, 72, 68),
-            Color.FromArgb(255, 180, 20, 24),
-            Color.FromArgb(255, 253, 216, 86),
-            Color.FromArgb(230, 255, 244, 186),
-            Color.FromArgb(255, 253, 224, 71)),
-        _ => new( // winter: Antigravity glacial frost crystal
-            Color.FromArgb(255, 236, 248, 255),
-            Color.FromArgb(255, 124, 194, 248),
-            Color.FromArgb(255, 34, 76, 122),
-            Color.FromArgb(245, 255, 255, 255),
-            Color.FromArgb(255, 186, 230, 255)),
+            Stop0: Color.FromArgb(246, 255, 232, 196),
+            Stop1: Color.FromArgb(240, 244, 72, 66),
+            Stop2: Color.FromArgb(240, 186, 22, 28),
+            Stop3: Color.FromArgb(242, 252, 204, 86),
+            FacetCool: Color.FromArgb(150, 255, 188, 148),
+            FacetWarm: Color.FromArgb(165, 255, 218, 96),
+            GlowCenter: Color.FromArgb(74, 255, 196, 86),
+            Bezel: Color.FromArgb(244, 248, 208, 88), // imperial 24k gold bezel
+            Ridge: Color.FromArgb(225, 255, 242, 178),
+            JewelFill: Color.FromArgb(250, 254, 222, 92),
+            JewelStroke: Color.FromArgb(215, 168, 24, 24),
+            CharmKind: "lantern"),
+
+        _ => new( // crystal: Afterglow Prismatic Glass
+            Stop0: Color.FromArgb(242, 228, 249, 255),
+            Stop1: Color.FromArgb(226, 164, 214, 255),
+            Stop2: Color.FromArgb(224, 198, 174, 255),
+            Stop3: Color.FromArgb(230, 255, 196, 192),
+            FacetCool: Color.FromArgb(145, 186, 160, 255),
+            FacetWarm: Color.FromArgb(145, 255, 184, 194),
+            GlowCenter: Color.FromArgb(66, 168, 210, 255),
+            Bezel: Color.FromArgb(226, 58, 66, 118),
+            Ridge: Color.FromArgb(200, 255, 255, 255),
+            JewelFill: Color.FromArgb(248, 255, 255, 255),
+            JewelStroke: Color.FromArgb(180, 130, 178, 248),
+            CharmKind: "diamond"),
     };
 
     public static void Apply(string theme, bool enabled, string cursorStyle = "crystal")
@@ -112,20 +188,11 @@ public static class ThemeCursorManager
         if (_isApplied && _appliedTheme == resolvedKey) return;
 
         int size = Math.Clamp(GetSystemMetrics(SM_CXCURSOR), 32, 64);
+        var style = StyleFor(resolvedKey);
 
-        if (resolvedKey == "crystal")
-        {
-            ApplyCursorBitmap(RenderCrystalArrowCursor(size), (int)(size * 0.12), (int)(size * 0.08), OCR_NORMAL);
-            ApplyCursorBitmap(RenderCrystalHandCursor(size), (int)(size * 0.36), (int)(size * 0.08), OCR_HAND);
-            ApplyCursorBitmap(RenderCrystalIBeamCursor(size), size / 2, size / 2, OCR_IBEAM);
-        }
-        else
-        {
-            var pal = PaletteFor(resolvedKey);
-            ApplyCursorBitmap(RenderArrowCursor(size, pal, resolvedKey), (int)(size * 0.12), (int)(size * 0.08), OCR_NORMAL);
-            ApplyCursorBitmap(RenderHandCursor(size, pal), (int)(size * 0.36), (int)(size * 0.08), OCR_HAND);
-            ApplyCursorBitmap(RenderIBeamCursor(size, pal), size / 2, size / 2, OCR_IBEAM);
-        }
+        ApplyCursorBitmap(RenderFacetedArrow(size, style), (int)(size * 0.12), (int)(size * 0.08), OCR_NORMAL);
+        ApplyCursorBitmap(RenderFacetedHand(size, style), (int)(size * 0.36), (int)(size * 0.08), OCR_HAND);
+        ApplyCursorBitmap(RenderFacetedIBeam(size, style), size / 2, size / 2, OCR_IBEAM);
 
         _appliedTheme = resolvedKey;
         _isApplied = true;
@@ -178,7 +245,7 @@ public static class ThemeCursorManager
         }
     }
 
-    private static Bitmap RenderArrowCursor(int size, CursorPalette pal, string theme)
+    private static Bitmap RenderFacetedArrow(int size, CrystalStyle st)
     {
         var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
@@ -188,194 +255,7 @@ public static class ThemeCursorManager
 
         float s = size / 32f;
 
-        // Sleek modern faceted arrow polygon (CursorEngine style)
-        PointF[] arrow =
-        [
-            new(4f * s, 2.5f * s),
-            new(4f * s, 24.5f * s),
-            new(10.2f * s, 19.2f * s),
-            new(14.5f * s, 27.8f * s),
-            new(17.8f * s, 26.2f * s),
-            new(13.6f * s, 17.8f * s),
-            new(21.2f * s, 17.5f * s),
-        ];
-
-        // Soft drop shadow
-        using (var shadowPath = new GraphicsPath())
-        {
-            PointF[] shifted = Array.ConvertAll(arrow, p => new PointF(p.X + 1.1f * s, p.Y + 1.4f * s));
-            shadowPath.AddPolygon(shifted);
-            using var shadowBrush = new SolidBrush(Color.FromArgb(72, 10, 22, 42));
-            g.FillPath(shadowBrush, shadowPath);
-        }
-
-        // Main glossy gradient body
-        using (var path = new GraphicsPath())
-        {
-            path.AddPolygon(arrow);
-            using var fill = new LinearGradientBrush(
-                new PointF(4f * s, 2f * s),
-                new PointF(21f * s, 27f * s),
-                pal.Top,
-                pal.Bottom);
-            g.FillPath(fill, path);
-
-            // Inner specular crystal facet
-            using var facetPath = new GraphicsPath();
-            PointF[] facet =
-            [
-                new(5.2f * s, 4.8f * s),
-                new(5.2f * s, 20.5f * s),
-                new(10.4f * s, 16.4f * s),
-                new(18.0f * s, 16.1f * s),
-            ];
-            facetPath.AddPolygon(facet);
-            using var facetBrush = new LinearGradientBrush(
-                new PointF(5f * s, 4f * s),
-                new PointF(14f * s, 18f * s),
-                Color.FromArgb(140, pal.Highlight),
-                Color.FromArgb(0, pal.Highlight));
-            g.FillPath(facetBrush, facetPath);
-
-            // Crisp contrast outline
-            using var outlinePen = new Pen(pal.Outline, 1.55f * s) { LineJoin = LineJoin.Round };
-            g.DrawPath(outlinePen, path);
-        }
-
-        // Tiny seasonal charm jewel near the lower-right of the pointer
-        float jx = 22.8f * s;
-        float jy = 11.2f * s;
-        if (theme == "winter")
-        {
-            // Miniature 6-point snowflake crystal
-            using var pen = new Pen(Color.FromArgb(240, 235, 248, 255), 1.15f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-            using var outline = new Pen(Color.FromArgb(170, 36, 86, 140), 2.1f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-            for (int k = 0; k < 3; k++)
-            {
-                double a = k * Math.PI / 3.0;
-                float dx = (float)(Math.Cos(a) * 4.0 * s);
-                float dy = (float)(Math.Sin(a) * 4.0 * s);
-                g.DrawLine(outline, jx - dx, jy - dy, jx + dx, jy + dy);
-                g.DrawLine(pen, jx - dx, jy - dy, jx + dx, jy + dy);
-            }
-        }
-        else if (theme == "sakura")
-        {
-            // Miniature 5-petal blossom
-            using var pb = new SolidBrush(Color.FromArgb(240, 255, 198, 224));
-            using var pp = new Pen(Color.FromArgb(180, 160, 58, 96), 0.7f * s);
-            for (int k = 0; k < 5; k++)
-            {
-                double a = k * Math.PI * 2.0 / 5.0;
-                float px = jx + (float)(Math.Cos(a) * 2.3 * s);
-                float py = jy + (float)(Math.Sin(a) * 2.3 * s);
-                g.FillEllipse(pb, px - 1.7f * s, py - 1.7f * s, 3.4f * s, 3.4f * s);
-                g.DrawEllipse(pp, px - 1.7f * s, py - 1.7f * s, 3.4f * s, 3.4f * s);
-            }
-            using var cb = new SolidBrush(pal.Accent);
-            g.FillEllipse(cb, jx - 1.2f * s, jy - 1.2f * s, 2.4f * s, 2.4f * s);
-        }
-        else
-        {
-            // 4-point festive sparkle star
-            PointF[] star =
-            [
-                new(jx, jy - 4.2f * s),
-                new(jx + 1.3f * s, jy - 1.3f * s),
-                new(jx + 4.2f * s, jy),
-                new(jx + 1.3f * s, jy + 1.3f * s),
-                new(jx, jy + 4.2f * s),
-                new(jx - 1.3f * s, jy + 1.3f * s),
-                new(jx - 4.2f * s, jy),
-                new(jx - 1.3f * s, jy - 1.3f * s),
-            ];
-            using var sb = new SolidBrush(pal.Accent);
-            using var sp = new Pen(pal.Outline, 0.9f * s) { LineJoin = LineJoin.Round };
-            g.FillPolygon(sb, star);
-            g.DrawPolygon(sp, star);
-        }
-
-        return bmp;
-    }
-
-    private static Bitmap RenderHandCursor(int size, CursorPalette pal)
-    {
-        var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using var g = Graphics.FromImage(bmp);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        g.Clear(Color.Transparent);
-
-        float s = size / 32f;
-        // Clean rounded pointer-hand silhouette
-        using var path = new GraphicsPath();
-        // Index finger
-        path.AddArc(9.5f * s, 2.5f * s, 4.2f * s, 4.2f * s, 180, 180);
-        // Middle / ring / pinky knuckles
-        path.AddArc(13.7f * s, 9.5f * s, 3.6f * s, 3.6f * s, 180, 180);
-        path.AddArc(17.3f * s, 10.5f * s, 3.5f * s, 3.5f * s, 180, 180);
-        path.AddArc(20.8f * s, 12.2f * s, 3.3f * s, 3.3f * s, 180, 180);
-        // Right palm edge to wrist
-        path.AddLine(24.1f * s, 14f * s, 23.2f * s, 23.5f * s);
-        path.AddArc(9.8f * s, 20.5f * s, 13.4f * s, 7.5f * s, 0, 180);
-        // Thumb
-        path.AddLine(9.8f * s, 23.5f * s, 5.2f * s, 17.5f * s);
-        path.AddArc(4.8f * s, 14.2f * s, 3.8f * s, 3.8f * s, 160, 160);
-        path.AddLine(9.5f * s, 15.8f * s, 9.5f * s, 4.6f * s);
-        path.CloseFigure();
-
-        using var fill = new LinearGradientBrush(
-            new PointF(6f * s, 2f * s),
-            new PointF(24f * s, 28f * s),
-            pal.Top,
-            pal.Bottom);
-        using var pen = new Pen(pal.Outline, 1.45f * s) { LineJoin = LineJoin.Round };
-        g.FillPath(fill, path);
-        g.DrawPath(pen, path);
-
-        return bmp;
-    }
-
-    private static Bitmap RenderIBeamCursor(int size, CursorPalette pal)
-    {
-        var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using var g = Graphics.FromImage(bmp);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Color.Transparent);
-
-        float s = size / 32f;
-        float cx = size * 0.5f;
-        float top = 5f * s;
-        float bot = 27f * s;
-        float cap = 4.2f * s;
-
-        using var outPen = new Pen(pal.Outline, 3.6f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        using var inPen = new Pen(pal.Top, 1.7f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-
-        g.DrawLine(outPen, cx, top, cx, bot);
-        g.DrawLine(outPen, cx - cap, top, cx + cap, top);
-        g.DrawLine(outPen, cx - cap, bot, cx + cap, bot);
-
-        g.DrawLine(inPen, cx, top, cx, bot);
-        g.DrawLine(inPen, cx - cap, top, cx + cap, top);
-        g.DrawLine(inPen, cx - cap, bot, cx + cap, bot);
-
-        return bmp;
-    }
-
-    // ── Afterglow Crystal (水晶余晖) Faceted Prismatic Cursor Set ──────────
-
-    private static Bitmap RenderCrystalArrowCursor(int size)
-    {
-        var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using var g = Graphics.FromImage(bmp);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        g.Clear(Color.Transparent);
-
-        float s = size / 32f;
-
-        // Sharp diamond-cut crystal spear/arrow silhouette
+        // Diamond-cut crystal spear/arrow silhouette
         PointF tip = new(4.0f * s, 2.2f * s);
         PointF leftBase = new(4.8f * s, 24.2f * s);
         PointF notch = new(11.6f * s, 19.2f * s);
@@ -387,94 +267,84 @@ public static class ThemeCursorManager
 
         PointF[] outer = [tip, leftBase, notch, tail, tailR, innerR, rightWing];
 
-        // 1. Soft prismatic afterglow halo behind the crystal
+        // 1. Soft luminous outer aura
         using (var glowPath = new GraphicsPath())
         {
             glowPath.AddEllipse(1.0f * s, 1.0f * s, 24.0f * s, 28.0f * s);
             using var pgb = new PathGradientBrush(glowPath)
             {
                 CenterPoint = new PointF(11.5f * s, 14.0f * s),
-                CenterColor = Color.FromArgb(62, 168, 210, 255),
-                SurroundColors = [Color.FromArgb(0, 216, 160, 255)],
+                CenterColor = st.GlowCenter,
+                SurroundColors = [Color.FromArgb(0, st.GlowCenter)],
             };
             g.FillPath(pgb, glowPath);
         }
 
-        // 2. Subtle drop shadow for depth on light backgrounds
+        // 2. Soft drop shadow for depth on light backgrounds
         using (var shadowPath = new GraphicsPath())
         {
             PointF[] shifted = Array.ConvertAll(outer, p => new PointF(p.X + 1.0f * s, p.Y + 1.4f * s));
             shadowPath.AddPolygon(shifted);
-            using var sb = new SolidBrush(Color.FromArgb(64, 24, 28, 58));
+            using var sb = new SolidBrush(Color.FromArgb(68, 16, 20, 44));
             g.FillPath(sb, shadowPath);
         }
 
-        // 3. Translucent iridescent crystal base (cyan -> lavender -> warm peach afterglow)
+        // 3. Multi-stop iridescent crystal base
         using (var bodyPath = new GraphicsPath())
         {
             bodyPath.AddPolygon(outer);
             using var baseGrad = new LinearGradientBrush(
                 new PointF(4f * s, 2f * s),
                 new PointF(22f * s, 27f * s),
-                Color.FromArgb(228, 212, 244, 255),
-                Color.FromArgb(224, 252, 198, 216));
+                st.Stop0,
+                st.Stop3);
             baseGrad.InterpolationColors = new ColorBlend
             {
-                Colors =
-                [
-                    Color.FromArgb(238, 224, 248, 255), // ice cyan tip
-                    Color.FromArgb(222, 164, 214, 255), // crystal sky blue
-                    Color.FromArgb(220, 198, 174, 255), // iridescent lavender
-                    Color.FromArgb(228, 255, 196, 192), // warm afterglow peach
-                ],
+                Colors = [st.Stop0, st.Stop1, st.Stop2, st.Stop3],
                 Positions = [0.0f, 0.36f, 0.72f, 1.0f],
             };
             g.FillPath(baseGrad, bodyPath);
 
-            // 4. Cut crystal facets for authentic 3D refraction
-            // Top-left bright specular facet
+            // 4. Cut crystal refraction facets
             using (var f1 = new GraphicsPath())
             {
                 PointF[] pts = [tip, leftBase, centerPrism];
                 f1.AddPolygon(pts);
                 using var b1 = new LinearGradientBrush(tip, leftBase,
-                    Color.FromArgb(215, 255, 255, 255),
-                    Color.FromArgb(75, 168, 226, 255));
+                    Color.FromArgb(205, 255, 255, 255),
+                    Color.FromArgb(65, st.FacetCool));
                 g.FillPath(b1, f1);
             }
-            // Top-right prism facet (cool cyan-violet refraction)
             using (var f2 = new GraphicsPath())
             {
                 PointF[] pts = [tip, centerPrism, rightWing];
                 f2.AddPolygon(pts);
                 using var b2 = new LinearGradientBrush(tip, rightWing,
-                    Color.FromArgb(145, 232, 248, 255),
-                    Color.FromArgb(120, 186, 154, 255));
+                    Color.FromArgb(135, st.Stop0),
+                    Color.FromArgb(120, st.FacetCool));
                 g.FillPath(b2, f2);
             }
-            // Lower-left afterglow reflection facet
             using (var f3 = new GraphicsPath())
             {
                 PointF[] pts = [leftBase, notch, centerPrism];
                 f3.AddPolygon(pts);
                 using var b3 = new LinearGradientBrush(leftBase, notch,
-                    Color.FromArgb(90, 130, 195, 255),
-                    Color.FromArgb(130, 255, 182, 206));
+                    Color.FromArgb(85, st.Stop1),
+                    Color.FromArgb(145, st.FacetWarm));
                 g.FillPath(b3, f3);
             }
-            // Lower-right warm prism facet
             using (var f4 = new GraphicsPath())
             {
                 PointF[] pts = [centerPrism, innerR, rightWing];
                 f4.AddPolygon(pts);
                 using var b4 = new LinearGradientBrush(centerPrism, rightWing,
-                    Color.FromArgb(110, 255, 240, 255),
-                    Color.FromArgb(145, 255, 184, 174));
+                    Color.FromArgb(105, 255, 250, 255),
+                    Color.FromArgb(150, st.FacetWarm));
                 g.FillPath(b4, f4);
             }
 
-            // Internal crystal ridge lines (crisp white glass edges)
-            using var ridgePen = new Pen(Color.FromArgb(185, 255, 255, 255), 0.85f * s)
+            // Internal crystal ridge specular highlights
+            using var ridgePen = new Pen(st.Ridge, 0.85f * s)
             {
                 StartCap = LineCap.Round,
                 EndCap = LineCap.Round,
@@ -484,37 +354,99 @@ public static class ThemeCursorManager
             g.DrawLine(ridgePen, centerPrism, rightWing);
             g.DrawLine(ridgePen, centerPrism, notch);
 
-            // Outer contrast border (deep twilight indigo) + inner crisp white specular rim
-            using var outerPen = new Pen(Color.FromArgb(225, 58, 66, 118), 1.55f * s) { LineJoin = LineJoin.Round };
+            // Outer contrast bezel + inner glass highlight rim
+            using var outerPen = new Pen(st.Bezel, 1.55f * s) { LineJoin = LineJoin.Round };
             g.DrawPath(outerPen, bodyPath);
-            using var innerRimPen = new Pen(Color.FromArgb(190, 255, 255, 255), 0.7f * s) { LineJoin = LineJoin.Round };
+            using var innerRimPen = new Pen(Color.FromArgb(185, 255, 255, 255), 0.7f * s) { LineJoin = LineJoin.Round };
             g.DrawPath(innerRimPen, bodyPath);
         }
 
-        // 5. Tiny prismatic diamond star glint near upper-right edge
-        float sx = 23.2f * s, sy = 9.4f * s;
-        PointF[] glint =
-        [
-            new(sx, sy - 4.0f * s),
-            new(sx + 1.0f * s, sy - 1.0f * s),
-            new(sx + 4.0f * s, sy),
-            new(sx + 1.0f * s, sy + 1.0f * s),
-            new(sx, sy + 4.0f * s),
-            new(sx - 1.0f * s, sy + 1.0f * s),
-            new(sx - 4.0f * s, sy),
-            new(sx - 1.0f * s, sy - 1.0f * s),
-        ];
-        using (var gb = new SolidBrush(Color.FromArgb(245, 255, 255, 255)))
-        using (var gp = new Pen(Color.FromArgb(170, 130, 178, 248), 0.85f * s))
-        {
-            g.FillPolygon(gb, glint);
-            g.DrawPolygon(gp, glint);
-        }
+        // 5. Refined seasonal jewel crest near upper-right edge
+        DrawSeasonalCharm(g, 23.2f * s, 9.4f * s, s, st);
 
         return bmp;
     }
 
-    private static Bitmap RenderCrystalHandCursor(int size)
+    private static void DrawSeasonalCharm(Graphics g, float x, float y, float s, CrystalStyle st)
+    {
+        if (st.CharmKind == "snowflake")
+        {
+            using var outline = new Pen(st.JewelStroke, 2.0f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using var pen = new Pen(st.JewelFill, 1.1f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            for (int k = 0; k < 3; k++)
+            {
+                double a = k * Math.PI / 3.0;
+                float dx = (float)(Math.Cos(a) * 4.1 * s);
+                float dy = (float)(Math.Sin(a) * 4.1 * s);
+                g.DrawLine(outline, x - dx, y - dy, x + dx, y + dy);
+                g.DrawLine(pen, x - dx, y - dy, x + dx, y + dy);
+            }
+        }
+        else if (st.CharmKind == "sakura")
+        {
+            using var pb = new SolidBrush(st.JewelFill);
+            using var pp = new Pen(st.JewelStroke, 0.75f * s);
+            for (int k = 0; k < 5; k++)
+            {
+                double a = k * Math.PI * 2.0 / 5.0;
+                float px = x + (float)(Math.Cos(a) * 2.3 * s);
+                float py = y + (float)(Math.Sin(a) * 2.3 * s);
+                g.FillEllipse(pb, px - 1.7f * s, py - 1.7f * s, 3.4f * s, 3.4f * s);
+                g.DrawEllipse(pp, px - 1.7f * s, py - 1.7f * s, 3.4f * s, 3.4f * s);
+            }
+            using var cb = new SolidBrush(Color.FromArgb(255, 255, 236, 172));
+            g.FillEllipse(cb, x - 1.2f * s, y - 1.2f * s, 2.4f * s, 2.4f * s);
+        }
+        else if (st.CharmKind == "moon")
+        {
+            // Glowing crescent moon jewel
+            using var path = new GraphicsPath();
+            path.AddEllipse(x - 3.6f * s, y - 3.6f * s, 7.2f * s, 7.2f * s);
+            using var mb = new SolidBrush(st.JewelFill);
+            using var mp = new Pen(st.JewelStroke, 0.9f * s);
+            g.FillPath(mb, path);
+            g.DrawPath(mp, path);
+            using var cut = new SolidBrush(Color.FromArgb(220, 62, 24, 108));
+            g.FillEllipse(cut, x - 1.4f * s, y - 3.0f * s, 5.4f * s, 5.4f * s);
+        }
+        else if (st.CharmKind == "lantern")
+        {
+            // Miniature imperial gold diamond crest
+            PointF[] diamond =
+            [
+                new(x, y - 4.4f * s),
+                new(x + 3.4f * s, y),
+                new(x, y + 4.4f * s),
+                new(x - 3.4f * s, y),
+            ];
+            using var db = new LinearGradientBrush(new PointF(x, y - 4.4f * s), new PointF(x, y + 4.4f * s),
+                Color.FromArgb(255, 255, 248, 186), Color.FromArgb(255, 244, 178, 42));
+            using var dp = new Pen(st.JewelStroke, 1.0f * s) { LineJoin = LineJoin.Round };
+            g.FillPolygon(db, diamond);
+            g.DrawPolygon(dp, diamond);
+        }
+        else
+        {
+            // 4-point faceted sparkle star (diamond / holly)
+            PointF[] star =
+            [
+                new(x, y - 4.2f * s),
+                new(x + 1.1f * s, y - 1.1f * s),
+                new(x + 4.2f * s, y),
+                new(x + 1.1f * s, y + 1.1f * s),
+                new(x, y + 4.2f * s),
+                new(x - 1.1f * s, y + 1.1f * s),
+                new(x - 4.2f * s, y),
+                new(x - 1.1f * s, y - 1.1f * s),
+            ];
+            using var sb = new SolidBrush(st.JewelFill);
+            using var sp = new Pen(st.JewelStroke, 0.9f * s) { LineJoin = LineJoin.Round };
+            g.FillPolygon(sb, star);
+            g.DrawPolygon(sp, star);
+        }
+    }
+
+    private static Bitmap RenderFacetedHand(int size, CrystalStyle st)
     {
         var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
@@ -535,22 +467,15 @@ public static class ThemeCursorManager
         path.AddLine(9.5f * s, 15.8f * s, 9.5f * s, 4.6f * s);
         path.CloseFigure();
 
-        using var grad = new LinearGradientBrush(new PointF(6f * s, 2f * s), new PointF(24f * s, 28f * s),
-            Color.FromArgb(232, 218, 246, 255), Color.FromArgb(226, 255, 194, 212));
+        using var grad = new LinearGradientBrush(new PointF(6f * s, 2f * s), new PointF(24f * s, 28f * s), st.Stop0, st.Stop3);
         grad.InterpolationColors = new ColorBlend
         {
-            Colors =
-            [
-                Color.FromArgb(240, 224, 248, 255),
-                Color.FromArgb(224, 172, 214, 255),
-                Color.FromArgb(222, 204, 176, 255),
-                Color.FromArgb(228, 255, 198, 194),
-            ],
+            Colors = [st.Stop0, st.Stop1, st.Stop2, st.Stop3],
             Positions = [0.0f, 0.38f, 0.72f, 1.0f],
         };
         g.FillPath(grad, path);
 
-        using var outerPen = new Pen(Color.FromArgb(225, 58, 66, 118), 1.45f * s) { LineJoin = LineJoin.Round };
+        using var outerPen = new Pen(st.Bezel, 1.45f * s) { LineJoin = LineJoin.Round };
         g.DrawPath(outerPen, path);
         using var innerPen = new Pen(Color.FromArgb(180, 255, 255, 255), 0.65f * s) { LineJoin = LineJoin.Round };
         g.DrawPath(innerPen, path);
@@ -558,7 +483,7 @@ public static class ThemeCursorManager
         return bmp;
     }
 
-    private static Bitmap RenderCrystalIBeamCursor(int size)
+    private static Bitmap RenderFacetedIBeam(int size, CrystalStyle st)
     {
         var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
@@ -569,9 +494,8 @@ public static class ThemeCursorManager
         float cx = size * 0.5f;
         float top = 5f * s, bot = 27f * s, cap = 4.4f * s;
 
-        using var outPen = new Pen(Color.FromArgb(220, 58, 66, 118), 3.6f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        using var gradBrush = new LinearGradientBrush(new PointF(cx, top), new PointF(cx, bot),
-            Color.FromArgb(245, 214, 246, 255), Color.FromArgb(245, 255, 192, 214));
+        using var outPen = new Pen(st.Bezel, 3.6f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var gradBrush = new LinearGradientBrush(new PointF(cx, top), new PointF(cx, bot), st.Stop0, st.Stop3);
         using var inPen = new Pen(gradBrush, 1.85f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
 
         g.DrawLine(outPen, cx, top, cx, bot);
