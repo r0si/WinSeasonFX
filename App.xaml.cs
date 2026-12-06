@@ -28,9 +28,11 @@ public partial class App : System.Windows.Application
         }
 
         _settings = SnowSettings.Load();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => ThemeCursorManager.Restore();
         _overlay = new OverlayWindow(_settings);
         _overlay.Show();
         _overlay.ApplyLayerMode();
+        SyncCursorSkin();
 
         InitTrayIcon();
     }
@@ -118,7 +120,7 @@ public partial class App : System.Windows.Application
         driftItem.Click += (_, _) => { _settings.ShowTaskbarDrift = !_settings.ShowTaskbarDrift; ApplyAndSave(); };
         menu.Items.Add(driftItem);
 
-        var mouseItem = new Forms.ToolStripMenuItem("鼠标光晕与风场互动") { Checked = _settings.ShowMouseEffects };
+        var mouseItem = new Forms.ToolStripMenuItem("主题鼠标光标皮肤") { Checked = _settings.ShowMouseEffects };
         mouseItem.Click += (_, _) => { _settings.ShowMouseEffects = !_settings.ShowMouseEffects; ApplyAndSave(); };
         menu.Items.Add(mouseItem);
 
@@ -139,6 +141,7 @@ public partial class App : System.Windows.Application
         var exitItem = new Forms.ToolStripMenuItem("退出");
         exitItem.Click += (_, _) =>
         {
+            ThemeCursorManager.Restore();
             _tray.Visible = false;
             _tray.Dispose();
             _overlay.Close();
@@ -156,10 +159,17 @@ public partial class App : System.Windows.Application
         old?.Dispose();
     }
 
+    private void SyncCursorSkin()
+    {
+        string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now);
+        ThemeCursorManager.Apply(effective, _settings.Enabled && _settings.ShowMouseEffects);
+    }
+
     private void ApplyAndSave()
     {
         _settings.Save();
         _overlay.ApplyLayerMode();
+        SyncCursorSkin();
         RebuildMenu();
     }
 
@@ -216,6 +226,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        ThemeCursorManager.Restore();
         _tray?.Dispose();
         _mutex?.ReleaseMutex();
         _mutex?.Dispose();

@@ -201,6 +201,7 @@ public sealed class SnowCanvas : FrameworkElement
                 _activeTheme = nextTheme;
                 _cornerCacheKey = "";
                 SyncParticles(forceRebuild: true);
+                ThemeCursorManager.Apply(_activeTheme, _settings.Enabled && _settings.ShowMouseEffects);
             }
         }
 
@@ -762,44 +763,6 @@ public sealed class SnowCanvas : FrameworkElement
                 DrawPetal(dc, p.X, p.Y, p.R * 1.05, p.Rot, tSec * 1.4 + p.Phase, Color.FromArgb((byte)(a * 255), c.R, c.G, c.B));
             }
         }
-
-        // 4. Ambient seasonal cursor aura + still-cursor orbiting crystal glints (no trails/clicks)
-        if (_settings.ShowMouseEffects && _cursorPos.X >= -60 && _cursorPos.X <= w + 60 && _cursorPos.Y >= -60 && _cursorPos.Y <= h + 60)
-        {
-            var (ar, ag, ab) = GetAuraColor();
-            double breathe = 0.88 + 0.12 * Math.Sin(tSec * 2.1);
-            double motionBoost = Math.Min(0.14, _mouseSpeed * 0.00018);
-
-            // Soft wide atmospheric lantern glow around the cursor
-            double outerR = (68.0 + Math.Min(26.0, _mouseSpeed * 0.03)) * breathe;
-            dc.DrawEllipse(GetGlowBrush(ar, ag, ab, 0.14 + motionBoost), null, _cursorPos, outerR, outerR);
-
-            // Subtle inner frost/light halo
-            double innerR = 24.0 * breathe;
-            dc.DrawEllipse(GetGlowBrush(ar, ag, ab, 0.16 + motionBoost * 0.5), null, _cursorPos, innerR, innerR);
-
-            // When cursor pauses gently, delicate crystal satellites slowly materialize & orbit
-            double stillFactor = Math.Clamp((_stillTime - 0.35) / 0.85, 0.0, 1.0);
-            if (stillFactor > 0.02)
-            {
-                double ringR = 22.0 + 4.0 * Math.Sin(tSec * 1.4);
-                byte ringA = (byte)(stillFactor * 68);
-                var ringPen = new Pen(new SolidColorBrush(Color.FromArgb(ringA, ar, ag, ab)), 0.9);
-                dc.DrawEllipse(null, ringPen, _cursorPos, ringR, ringR);
-
-                int count = _activeTheme == "winter" ? 6 : 4;
-                for (int k = 0; k < count; k++)
-                {
-                    double a = tSec * 0.65 + (k * Math.PI * 2.0 / count);
-                    double ox = _cursorPos.X + Math.Cos(a) * ringR;
-                    double oy = _cursorPos.Y + Math.Sin(a) * ringR;
-                    if (_activeTheme == "winter" && k % 2 == 0)
-                        DrawCrystalFlake(dc, ox, oy, 3.8 * stillFactor, -tSec * 1.2 + k, stillFactor * 0.65);
-                    else
-                        dc.DrawEllipse(GetGlowBrush(ar, ag, ab, stillFactor * 0.72), null, new Point(ox, oy), 2.8, 2.8);
-                }
-            }
-        }
     }
 
     private bool TryGetLocalCursor(out Point local)
@@ -814,17 +777,6 @@ public sealed class SnowCanvas : FrameworkElement
         local = new Point(dip.X - win.Left, dip.Y - win.Top);
         return true;
     }
-
-    private (byte R, byte G, byte B) GetAuraColor() => _activeTheme switch
-    {
-        "christmas" => (253, 218, 128),
-        "halloween" => (196, 136, 255),
-        "sakura" => (255, 192, 222),
-        "summer" => (198, 246, 120),
-        "autumn" => (251, 168, 86),
-        "lunar" => (253, 210, 92),
-        _ => (196, 232, 255),
-    };
 
     private static void DrawCrystalFlake(DrawingContext dc, double x, double y, double r, double rot, double alpha)
     {
