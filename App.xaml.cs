@@ -1,0 +1,225 @@
+﻿using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows;
+using Microsoft.Win32;
+using Forms = System.Windows.Forms;
+
+namespace WinSeasonFX;
+
+public partial class App : System.Windows.Application
+{
+    private const string RunRegPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string AppRegName = "WinSeasonFX";
+
+    private Mutex? _mutex;
+    private SnowSettings _settings = null!;
+    private OverlayWindow _overlay = null!;
+    private Forms.NotifyIcon _tray = null!;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _mutex = new Mutex(true, "WinSeasonFX_SingleInstance", out bool createdNew);
+        if (!createdNew)
+        {
+            Shutdown();
+            return;
+        }
+
+        _settings = SnowSettings.Load();
+        _overlay = new OverlayWindow(_settings);
+        _overlay.Show();
+        _overlay.ApplyLayerMode();
+
+        InitTrayIcon();
+    }
+
+    private void InitTrayIcon()
+    {
+        _tray = new Forms.NotifyIcon
+        {
+            Icon = CreateSnowflakeIcon(),
+            Visible = true,
+            Text = "WinSeasonFX - Windows 季节桌面特效",
+            ContextMenuStrip = BuildMenu(),
+        };
+        _tray.DoubleClick += (_, _) =>
+        {
+            _settings.Enabled = !_settings.Enabled;
+            ApplyAndSave();
+        };
+    }
+
+    private Forms.ContextMenuStrip BuildMenu()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now);
+
+        var header = new Forms.ToolStripMenuItem($"当前效果：{ThemeResolver.LabelOf(effective)}") { Enabled = false };
+        menu.Items.Add(header);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+
+        // Theme submenu
+        var themeMenu = new Forms.ToolStripMenuItem("切换主题");
+        foreach (var (id, label) in ThemeResolver.AllThemes)
+        {
+            var item = new Forms.ToolStripMenuItem(label) { Checked = _settings.Theme == id };
+            string capturedId = id;
+            item.Click += (_, _) =>
+            {
+                _settings.Theme = capturedId;
+                _settings.Enabled = true;
+                ApplyAndSave();
+            };
+            themeMenu.DropDownItems.Add(item);
+        }
+        menu.Items.Add(themeMenu);
+
+        // Layer mode submenu
+        var modeMenu = new Forms.ToolStripMenuItem("显示层级");
+        var topmostItem = new Forms.ToolStripMenuItem("全屏穿透层（在所有窗口之上）") { Checked = _settings.Topmost };
+        topmostItem.Click += (_, _) => { _settings.Topmost = true; ApplyAndSave(); };
+        var desktopItem = new Forms.ToolStripMenuItem("仅桌面底层（不盖住工作窗口）") { Checked = !_settings.Topmost };
+        desktopItem.Click += (_, _) => { _settings.Topmost = false; ApplyAndSave(); };
+        modeMenu.DropDownItems.Add(topmostItem);
+        modeMenu.DropDownItems.Add(desktopItem);
+        menu.Items.Add(modeMenu);
+
+        // Density submenu
+        var densityMenu = new Forms.ToolStripMenuItem("粒子密度");
+        foreach (var (name, val) in new[] { ("稀疏 (36)", 36), ("适中 (64)", 64), ("浓密 (100)", 100) })
+        {
+            var item = new Forms.ToolStripMenuItem(name) { Checked = _settings.Density == val };
+            int v = val;
+            item.Click += (_, _) => { _settings.Density = v; ApplyAndSave(); };
+            densityMenu.DropDownItems.Add(item);
+        }
+        menu.Items.Add(densityMenu);
+
+        // Speed submenu
+        var speedMenu = new Forms.ToolStripMenuItem("飘落速度");
+        foreach (var (name, val) in new[] { ("柔和 (0.6x)", 0.6), ("标准 (1.0x)", 1.0), ("轻快 (1.5x)", 1.5) })
+        {
+            var item = new Forms.ToolStripMenuItem(name) { Checked = Math.Abs(_settings.Speed - val) < 0.05 };
+            double v = val;
+            item.Click += (_, _) => { _settings.Speed = v; ApplyAndSave(); };
+            speedMenu.DropDownItems.Add(item);
+        }
+        menu.Items.Add(speedMenu);
+
+        menu.Items.Add(new Forms.ToolStripSeparator());
+
+        var cornersItem = new Forms.ToolStripMenuItem("屏幕四角冰霜/节日装饰") { Checked = _settings.ShowCorners };
+        cornersItem.Click += (_, _) => { _settings.ShowCorners = !_settings.ShowCorners; ApplyAndSave(); };
+        menu.Items.Add(cornersItem);
+
+        var driftItem = new Forms.ToolStripMenuItem("任务栏顶边积雪/彩灯") { Checked = _settings.ShowTaskbarDrift };
+        driftItem.Click += (_, _) => { _settings.ShowTaskbarDrift = !_settings.ShowTaskbarDrift; ApplyAndSave(); };
+        menu.Items.Add(driftItem);
+
+        var mouseItem = new Forms.ToolStripMenuItem("鼠标拖尾与点击特效") { Checked = _settings.ShowMouseEffects };
+        mouseItem.Click += (_, _) => { _settings.ShowMouseEffects = !_settings.ShowMouseEffects; ApplyAndSave(); };
+        menu.Items.Add(mouseItem);
+
+        var toggleItem = new Forms.ToolStripMenuItem(_settings.Enabled ? "暂停特效" : "恢复特效");
+        toggleItem.Click += (_, _) => { _settings.Enabled = !_settings.Enabled; ApplyAndSave(); };
+        menu.Items.Add(toggleItem);
+
+        menu.Items.Add(new Forms.ToolStripSeparator());
+
+        var startupItem = new Forms.ToolStripMenuItem("开机自动启动") { Checked = IsAutoStartEnabled() };
+        startupItem.Click += (_, _) =>
+        {
+            SetAutoStart(!IsAutoStartEnabled());
+            RebuildMenu();
+        };
+        menu.Items.Add(startupItem);
+
+        var exitItem = new Forms.ToolStripMenuItem("退出");
+        exitItem.Click += (_, _) =>
+        {
+            _tray.Visible = false;
+            _tray.Dispose();
+            _overlay.Close();
+            Shutdown();
+        };
+        menu.Items.Add(exitItem);
+
+        return menu;
+    }
+
+    private void RebuildMenu()
+    {
+        var old = _tray.ContextMenuStrip;
+        _tray.ContextMenuStrip = BuildMenu();
+        old?.Dispose();
+    }
+
+    private void ApplyAndSave()
+    {
+        _settings.Save();
+        _overlay.ApplyLayerMode();
+        RebuildMenu();
+    }
+
+    private static bool IsAutoStartEnabled()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunRegPath, false);
+            return key?.GetValue(AppRegName) is string s && !string.IsNullOrEmpty(s);
+        }
+        catch { return false; }
+    }
+
+    private static void SetAutoStart(bool enable)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunRegPath, true);
+            if (key == null) return;
+            if (enable)
+            {
+                string? exe = Environment.ProcessPath;
+                if (!string.IsNullOrEmpty(exe)) key.SetValue(AppRegName, $"\"{exe}\"");
+            }
+            else
+            {
+                key.DeleteValue(AppRegName, false);
+            }
+        }
+        catch { }
+    }
+
+    private static Icon CreateSnowflakeIcon()
+    {
+        using var bmp = new Bitmap(32, 32);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Color.Transparent);
+            using var bg = new SolidBrush(Color.FromArgb(230, 30, 58, 96));
+            g.FillEllipse(bg, 2, 2, 28, 28);
+            using var pen = new Pen(Color.FromArgb(255, 200, 232, 255), 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            for (int i = 0; i < 6; i++)
+            {
+                double a = i * Math.PI / 3.0;
+                float x2 = 16 + (float)(Math.Cos(a) * 10);
+                float y2 = 16 + (float)(Math.Sin(a) * 10);
+                g.DrawLine(pen, 16, 16, x2, y2);
+            }
+        }
+        IntPtr hIcon = bmp.GetHicon();
+        return Icon.FromHandle(hIcon);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _tray?.Dispose();
+        _mutex?.ReleaseMutex();
+        _mutex?.Dispose();
+        base.OnExit(e);
+    }
+}
+
