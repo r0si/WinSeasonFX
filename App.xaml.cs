@@ -88,7 +88,7 @@ public partial class App : System.Windows.Application
 
         // Density submenu
         var densityMenu = new Forms.ToolStripMenuItem("粒子密度");
-        foreach (var (name, val) in new[] { ("稀疏 (36)", 36), ("适中 (64)", 64), ("浓密 (100)", 100) })
+        foreach (var (name, val) in new[] { ("轻柔 (60)", 60), ("标准 (100)", 100), ("鹅毛大雪 (160)", 160) })
         {
             var item = new Forms.ToolStripMenuItem(name) { Checked = _settings.Density == val };
             int v = val;

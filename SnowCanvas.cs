@@ -99,22 +99,23 @@ public sealed class SnowCanvas : FrameworkElement
         {
             double t = (double)i / (DriftBins - 1);
             double edge = Math.Sin(t * Math.PI);
-            _drift[i] = (1.6 + 1.1 * Math.Sin(i * 0.35)) * edge;
+            double wave = 4.2 + 2.4 * Math.Sin(i * 0.24) + 1.3 * Math.Cos(i * 0.62 + 1.1);
+            _drift[i] = wave * Math.Pow(edge, 0.45);
         }
     }
 
     private void DepositDrift(double normX, double amount)
     {
         int center = (int)(normX * (DriftBins - 1));
-        for (int offset = -3; offset <= 3; offset++)
+        for (int offset = -4; offset <= 4; offset++)
         {
             int idx = center + offset;
             if (idx <= 0 || idx >= DriftBins - 1) continue;
-            double w = Math.Exp(-(offset * offset) / 3.4);
-            _drift[idx] = Math.Min(15.0, _drift[idx] + amount * w);
+            double w = Math.Exp(-(offset * offset) / 4.2);
+            _drift[idx] = Math.Min(24.0, _drift[idx] + amount * w);
         }
         for (int i = 1; i < DriftBins - 1; i++)
-            _drift[i] = _drift[i] * 0.92 + (_drift[i - 1] + _drift[i + 1]) * 0.04;
+            _drift[i] = _drift[i] * 0.90 + (_drift[i - 1] + _drift[i + 1]) * 0.05;
     }
 
     private Particle CreateParticle(int i, int total, double w, double h, string theme)
@@ -125,15 +126,15 @@ public sealed class SnowCanvas : FrameworkElement
         {
             X = _rng.NextDouble() * Math.Max(1, w),
             Y = _rng.NextDouble() * Math.Max(1, h),
-            R = layer == 0 ? 1.4 + _rng.NextDouble() * 0.8 : layer == 1 ? 2.2 + _rng.NextDouble() * 1.0 : 3.2 + _rng.NextDouble() * 1.4,
-            Vy = layer == 0 ? 22 + _rng.NextDouble() * 14 : layer == 1 ? 38 + _rng.NextDouble() * 18 : 58 + _rng.NextDouble() * 22,
-            Vx = (_rng.NextDouble() - 0.35) * (layer == 0 ? 8 : layer == 1 ? 14 : 20),
-            SwayAmp = layer == 0 ? 8 : layer == 1 ? 14 : 22,
+            R = layer == 0 ? 1.6 + _rng.NextDouble() * 0.9 : layer == 1 ? 2.6 + _rng.NextDouble() * 1.2 : 4.2 + _rng.NextDouble() * 2.2,
+            Vy = layer == 0 ? 24 + _rng.NextDouble() * 14 : layer == 1 ? 42 + _rng.NextDouble() * 20 : 64 + _rng.NextDouble() * 26,
+            Vx = (_rng.NextDouble() - 0.30) * (layer == 0 ? 10 : layer == 1 ? 18 : 26),
+            SwayAmp = layer == 0 ? 9 : layer == 1 ? 16 : 26,
             SwayFreq = 0.5 + _rng.NextDouble() * 0.8,
             Phase = _rng.NextDouble() * Math.PI * 2,
             Rot = _rng.NextDouble() * Math.PI * 2,
             VRot = (_rng.NextDouble() - 0.5) * 2.2,
-            Alpha = layer == 0 ? 0.34 + _rng.NextDouble() * 0.18 : layer == 1 ? 0.50 + _rng.NextDouble() * 0.20 : 0.68 + _rng.NextDouble() * 0.22,
+            Alpha = layer == 0 ? 0.42 + _rng.NextDouble() * 0.20 : layer == 1 ? 0.62 + _rng.NextDouble() * 0.22 : 0.78 + _rng.NextDouble() * 0.20,
             Variant = i % 5,
         };
 
@@ -180,7 +181,7 @@ public sealed class SnowCanvas : FrameworkElement
     {
         double w = ActualWidth > 0 ? ActualWidth : SystemParameters.WorkArea.Width;
         double h = ActualHeight > 0 ? ActualHeight : SystemParameters.WorkArea.Height;
-        int target = Math.Clamp(_settings.Density, 16, 150);
+        int target = Math.Clamp(_settings.Density, 20, 200);
 
         if (forceRebuild || _particles.Length == 0)
         {
@@ -227,7 +228,7 @@ public sealed class SnowCanvas : FrameworkElement
         double w = ActualWidth;
         double h = ActualHeight;
         double speedMul = Math.Clamp(_settings.Speed, 0.3, 2.5);
-        double breeze = Math.Sin(now * 0.35) * 14.0;
+        double breeze = (Math.Sin(now * 0.28) + 0.45 * Math.Sin(now * 0.74 + 1.2)) * 18.0;
         bool canAccumulate = _activeTheme is "winter" or "christmas" or "sakura" or "autumn";
 
         // Update mouse effects (cursor trail, click ripple & burst, gentle wind swirl)
@@ -539,12 +540,27 @@ public sealed class SnowCanvas : FrameworkElement
 
         if (theme == "winter")
         {
-            var col = Color.FromRgb(190, 228, 255);
-            DrawFrostBranch(dc, w - 2, 2, Math.PI * 0.78, 86, 0, 2, col, 0.38);
-            DrawFrostBranch(dc, w - 28, 0, Math.PI * 0.62, 56, 0, 2, col, 0.30);
-            DrawFrostBranch(dc, w, 28, Math.PI * 0.92, 62, 0, 2, col, 0.32);
-            DrawFrostBranch(dc, 2, h - 2, -Math.PI * 0.22, 68, 0, 2, col, 0.30);
-            DrawFrostBranch(dc, w - 2, h - 2, -Math.PI * 0.78, 62, 0, 2, col, 0.28);
+            var col = Color.FromRgb(196, 232, 255);
+            // Richer multi-layered icy mist in all four corners
+            DrawCornerMist(dc, w, 0, 290, Color.FromRgb(160, 214, 255), 0.18);
+            DrawCornerMist(dc, 0, 0, 220, Color.FromRgb(160, 214, 255), 0.14);
+            DrawCornerMist(dc, 0, h, 260, Color.FromRgb(160, 214, 255), 0.17);
+            DrawCornerMist(dc, w, h, 260, Color.FromRgb(160, 214, 255), 0.17);
+
+            // Top-right prominent dendritic frost
+            DrawFrostBranch(dc, w - 2, 2, Math.PI * 0.78, 125, 0, 3, col, 0.44);
+            DrawFrostBranch(dc, w - 38, 0, Math.PI * 0.60, 82, 0, 2, col, 0.36);
+            DrawFrostBranch(dc, w, 38, Math.PI * 0.92, 88, 0, 2, col, 0.38);
+
+            // Top-left frost
+            DrawFrostBranch(dc, 2, 2, Math.PI * 0.22, 95, 0, 2, col, 0.34);
+            DrawFrostBranch(dc, 30, 0, Math.PI * 0.40, 62, 0, 2, col, 0.28);
+
+            // Bottom-left & bottom-right frost connecting into taskbar snowdrifts
+            DrawFrostBranch(dc, 2, h - 2, -Math.PI * 0.20, 105, 0, 2, col, 0.38);
+            DrawFrostBranch(dc, 34, h, -Math.PI * 0.38, 68, 0, 2, col, 0.30);
+            DrawFrostBranch(dc, w - 2, h - 2, -Math.PI * 0.80, 105, 0, 2, col, 0.38);
+            DrawFrostBranch(dc, w - 34, h, -Math.PI * 0.62, 68, 0, 2, col, 0.30);
         }
         else if (theme == "christmas")
         {
@@ -612,13 +628,57 @@ public sealed class SnowCanvas : FrameworkElement
             }
             else
             {
-                topCol = Color.FromArgb(185, 230, 244, 255);
-                botCol = Color.FromArgb(75, 155, 204, 245);
-                rimCol = Color.FromArgb(170, 190, 228, 255);
+                // Back depth snow ridge for layered winter snowdrift feel
+                if (_activeTheme == "winter")
+                {
+                    var backGeo = new StreamGeometry();
+                    using (var bgc = backGeo.Open())
+                    {
+                        bgc.BeginFigure(new Point(0, h), true, true);
+                        for (int i = 0; i < DriftBins; i++)
+                        {
+                            double t = (double)i / (DriftBins - 1);
+                            double x = t * w;
+                            double backH = (_drift[i] * 0.78 + 3.2 + 2.2 * Math.Sin(t * 14.0 + 1.5)) * Math.Pow(Math.Sin(t * Math.PI), 0.30);
+                            double y = h - backH;
+                            if (i == 0) bgc.LineTo(new Point(x, y), true, false);
+                            else
+                            {
+                                double prevT = (double)(i - 1) / (DriftBins - 1);
+                                double prevX = prevT * w;
+                                double prevH = (_drift[i - 1] * 0.78 + 3.2 + 2.2 * Math.Sin(prevT * 14.0 + 1.5)) * Math.Pow(Math.Sin(prevT * Math.PI), 0.30);
+                                bgc.QuadraticBezierTo(new Point(prevX, h - prevH), new Point((prevX + x) * 0.5, (h - prevH + y) * 0.5), true, false);
+                            }
+                        }
+                        bgc.LineTo(new Point(w, h), true, false);
+                    }
+                    backGeo.Freeze();
+                    var backFill = new LinearGradientBrush(Color.FromArgb(115, 168, 214, 250), Color.FromArgb(45, 120, 178, 232), 90);
+                    dc.DrawGeometry(backFill, null, backGeo);
+                }
+
+                topCol = Color.FromArgb(215, 240, 248, 255);
+                botCol = Color.FromArgb(115, 175, 216, 250);
+                rimCol = Color.FromArgb(210, 224, 242, 255);
             }
             var fill = new LinearGradientBrush(topCol, botCol, 90);
-            var pen = new Pen(new SolidColorBrush(rimCol), 1.25);
+            var pen = new Pen(new SolidColorBrush(rimCol), 1.4);
             dc.DrawGeometry(fill, pen, geo);
+
+            // Subtle frost sparkles glinting along the winter snowdrift crest
+            if (_activeTheme == "winter")
+            {
+                for (int s = 3; s < DriftBins - 3; s += 7)
+                {
+                    double tw = 0.5 + 0.5 * Math.Sin(tSec * 2.2 + s * 1.9);
+                    if (tw < 0.55) continue;
+                    double t = (double)s / (DriftBins - 1);
+                    double sx = t * w;
+                    double sy = h - _drift[s] * Math.Pow(Math.Sin(t * Math.PI), 0.35) + 1.0;
+                    double sr = 2.0 + tw * 1.6;
+                    dc.DrawEllipse(GetGlowBrush(245, 252, 255, (tw - 0.5) * 1.4), null, new Point(sx, sy), sr, sr);
+                }
+            }
         }
 
         if (_activeTheme == "christmas")
@@ -684,8 +744,17 @@ public sealed class SnowCanvas : FrameworkElement
 
             if (_activeTheme == "winter")
             {
-                double rad = p.R * 1.45;
-                dc.DrawEllipse(GetGlowBrush(214, 234, 255, a), null, new Point(p.X, p.Y), rad, rad);
+                // Foreground flakes render as delicate rotating 6-point crystal snowflakes
+                if (p.R >= 4.4 && p.Variant <= 1)
+                {
+                    DrawCrystalFlake(dc, p.X, p.Y, p.R * 1.25, p.Rot, a * 0.92);
+                }
+                else
+                {
+                    double twinkle = 0.84 + 0.16 * Math.Sin(tSec * 2.4 + p.Phase * 2.0);
+                    double rad = p.R * 1.5;
+                    dc.DrawEllipse(GetGlowBrush(226, 240, 255, a * twinkle), null, new Point(p.X, p.Y), rad, rad);
+                }
             }
             else if (_activeTheme == "christmas")
             {
@@ -863,6 +932,35 @@ public sealed class SnowCanvas : FrameworkElement
                 Cb = c.B,
                 IsPetal = isPetal,
             });
+        }
+    }
+
+    private static void DrawCrystalFlake(DrawingContext dc, double x, double y, double r, double rot, double alpha)
+    {
+        byte a = (byte)Math.Clamp(alpha * 255, 0, 255);
+        var pen = new Pen(new SolidColorBrush(Color.FromArgb(a, 232, 245, 255)), Math.Max(0.85, r * 0.14))
+        {
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round,
+        };
+        var subPen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(a * 0.78), 210, 236, 255)), Math.Max(0.65, r * 0.10))
+        {
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round,
+        };
+        for (int k = 0; k < 6; k++)
+        {
+            double angle = rot + k * Math.PI / 3.0;
+            double cos = Math.Cos(angle), sin = Math.Sin(angle);
+            dc.DrawLine(pen, new Point(x, y), new Point(x + cos * r, y + sin * r));
+
+            // Tiny crystalline side branches at 62% of each arm
+            double bx = x + cos * (r * 0.62);
+            double by = y + sin * (r * 0.62);
+            double bLen = r * 0.34;
+            double a1 = angle + 0.65, a2 = angle - 0.65;
+            dc.DrawLine(subPen, new Point(bx, by), new Point(bx + Math.Cos(a1) * bLen, by + Math.Sin(a1) * bLen));
+            dc.DrawLine(subPen, new Point(bx, by), new Point(bx + Math.Cos(a2) * bLen, by + Math.Sin(a2) * bLen));
         }
     }
 

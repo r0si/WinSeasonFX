@@ -12,7 +12,7 @@ public sealed class SnowSettings
     public bool ShowCorners { get; set; } = true;
     public bool ShowTaskbarDrift { get; set; } = true;
     public bool ShowMouseEffects { get; set; } = true;
-    public int Density { get; set; } = 64;
+    public int Density { get; set; } = 100;
     public double Speed { get; set; } = 1.0;
 
     private static string SettingsPath => Path.Combine(
