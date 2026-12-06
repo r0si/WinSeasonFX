@@ -143,6 +143,7 @@ public partial class App : System.Windows.Application
         var cursorMenu = new Forms.ToolStripMenuItem("鼠标光标皮肤（独立生效）");
         foreach (var (styleId, styleName) in new[]
         {
+            ("watermelon", "🍉 西瓜片 (Watermelon Slice)"),
             ("crystal", "💎 水晶余晖 (Afterglow Crystal)"),
             ("winter", "❄️ 冰晶雪花"),
             ("sakura", "🌸 樱花粉晶"),

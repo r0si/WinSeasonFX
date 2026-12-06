@@ -188,11 +188,20 @@ public static class ThemeCursorManager
         if (_isApplied && _appliedTheme == resolvedKey) return;
 
         int size = Math.Clamp(GetSystemMetrics(SM_CXCURSOR), 32, 64);
-        var style = StyleFor(resolvedKey);
 
-        ApplyCursorBitmap(RenderFacetedArrow(size, style), (int)(size * 0.12), (int)(size * 0.08), OCR_NORMAL);
-        ApplyCursorBitmap(RenderFacetedHand(size, style), (int)(size * 0.36), (int)(size * 0.08), OCR_HAND);
-        ApplyCursorBitmap(RenderFacetedIBeam(size, style), size / 2, size / 2, OCR_IBEAM);
+        if (resolvedKey == "watermelon")
+        {
+            ApplyCursorBitmap(RenderWatermelonArrow(size), (int)(size * 0.14), (int)(size * 0.12), OCR_NORMAL);
+            ApplyCursorBitmap(RenderWatermelonHand(size), (int)(size * 0.36), (int)(size * 0.08), OCR_HAND);
+            ApplyCursorBitmap(RenderWatermelonIBeam(size), size / 2, size / 2, OCR_IBEAM);
+        }
+        else
+        {
+            var style = StyleFor(resolvedKey);
+            ApplyCursorBitmap(RenderFacetedArrow(size, style), (int)(size * 0.12), (int)(size * 0.08), OCR_NORMAL);
+            ApplyCursorBitmap(RenderFacetedHand(size, style), (int)(size * 0.36), (int)(size * 0.08), OCR_HAND);
+            ApplyCursorBitmap(RenderFacetedIBeam(size, style), size / 2, size / 2, OCR_IBEAM);
+        }
 
         _appliedTheme = resolvedKey;
         _isApplied = true;
@@ -505,6 +514,186 @@ public static class ThemeCursorManager
         g.DrawLine(inPen, cx, top, cx, bot);
         g.DrawLine(inPen, cx - cap, top, cx + cap, top);
         g.DrawLine(inPen, cx - cap, bot, cx + cap, bot);
+
+        return bmp;
+    }
+
+    // ── Watermelon Slice (西瓜片) Cursor Set ────────────────────────────────
+
+    private static Bitmap RenderWatermelonArrow(int size)
+    {
+        var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.Clear(Color.Transparent);
+
+        float s = size / 32f;
+        // Wedge apex (click hotspot) at top-left, curved watermelon rind sweeping bottom-right
+        float ax = 4.5f * s, ay = 3.8f * s;
+        float outerR = 23.2f * s;
+        float pithR = 20.0f * s;
+        float fleshR = 18.2f * s;
+        float startDeg = 14f;   // right edge angle (degrees)
+        float sweepDeg = 64f;   // wedge angle (14° .. 78°)
+
+        static GraphicsPath BuildWedge(float cx, float cy, float r, float startAngle, float sweepAngle)
+        {
+            var p = new GraphicsPath();
+            p.AddPie(cx - r, cy - r, r * 2f, r * 2f, startAngle, sweepAngle);
+            return p;
+        }
+
+        // 1. Soft drop shadow
+        using (var shadow = BuildWedge(ax + 1.0f * s, ay + 1.3f * s, outerR, startDeg, sweepDeg))
+        using (var sb = new SolidBrush(Color.FromArgb(65, 22, 42, 28)))
+            g.FillPath(sb, shadow);
+
+        // 2. Outer dark-green watermelon rind
+        using (var rindPath = BuildWedge(ax, ay, outerR, startDeg, sweepDeg))
+        {
+            using var rindGrad = new LinearGradientBrush(
+                new PointF(ax + outerR, ay),
+                new PointF(ax, ay + outerR),
+                Color.FromArgb(255, 34, 197, 94),
+                Color.FromArgb(255, 21, 128, 61));
+            g.FillPath(rindGrad, rindPath);
+
+            // Subtle darker green rind stripes along outer arc
+            g.SetClip(rindPath);
+            using var stripePen = new Pen(Color.FromArgb(145, 16, 92, 44), 1.8f * s);
+            for (int i = 0; i < 5; i++)
+            {
+                double deg = (startDeg + 6 + i * 13) * Math.PI / 180.0;
+                float x1 = ax + (float)(Math.Cos(deg) * (pithR - 0.5f * s));
+                float y1 = ay + (float)(Math.Sin(deg) * (pithR - 0.5f * s));
+                float x2 = ax + (float)(Math.Cos(deg) * (outerR + 0.5f * s));
+                float y2 = ay + (float)(Math.Sin(deg) * (outerR + 0.5f * s));
+                g.DrawLine(stripePen, x1, y1, x2, y2);
+            }
+            g.ResetClip();
+
+            // 3. Pale cream-mint inner pith layer
+            using (var pithPath = BuildWedge(ax, ay, pithR, startDeg, sweepDeg))
+            using (var pithBrush = new SolidBrush(Color.FromArgb(255, 236, 253, 240)))
+                g.FillPath(pithBrush, pithPath);
+
+            // 4. Juicy ruby-coral watermelon flesh
+            using (var fleshPath = BuildWedge(ax, ay, fleshR, startDeg, sweepDeg))
+            {
+                using var fleshGrad = new LinearGradientBrush(
+                    new PointF(ax, ay),
+                    new PointF(ax + fleshR * 0.85f, ay + fleshR * 0.85f),
+                    Color.FromArgb(255, 255, 107, 129),
+                    Color.FromArgb(255, 225, 29, 72));
+                g.FillPath(fleshGrad, fleshPath);
+
+                // Glossy juicy highlight near the tip/top edge
+                g.SetClip(fleshPath);
+                using var glossBrush = new LinearGradientBrush(
+                    new PointF(ax, ay),
+                    new PointF(ax + 12f * s, ay + 12f * s),
+                    Color.FromArgb(110, 255, 240, 244),
+                    Color.FromArgb(0, 255, 240, 244));
+                g.FillEllipse(glossBrush, ax + 1.5f * s, ay + 1.5f * s, 14f * s, 9f * s);
+                g.ResetClip();
+            }
+
+            // 5. Cute glossy teardrop watermelon seeds
+            (float dist, float deg)[] seeds =
+            [
+                (9.2f, 44f),
+                (13.6f, 30f),
+                (14.0f, 47f),
+                (13.6f, 63f),
+            ];
+            using var seedBrush = new SolidBrush(Color.FromArgb(245, 38, 24, 28));
+            using var glintBrush = new SolidBrush(Color.FromArgb(200, 255, 255, 255));
+            foreach (var (dist, deg) in seeds)
+            {
+                double rad = deg * Math.PI / 180.0;
+                float sx = ax + (float)(Math.Cos(rad) * dist * s);
+                float sy = ay + (float)(Math.Sin(rad) * dist * s);
+                var state = g.Save();
+                g.TranslateTransform(sx, sy);
+                g.RotateTransform(deg + 90f);
+                g.FillEllipse(seedBrush, -1.05f * s, -1.75f * s, 2.1f * s, 3.5f * s);
+                g.FillEllipse(glintBrush, -0.45f * s, -1.1f * s, 0.7f * s, 0.9f * s);
+                g.Restore(state);
+            }
+
+            // 6. Crisp outer outline for contrast on any wallpaper
+            using var outlinePen = new Pen(Color.FromArgb(235, 20, 83, 45), 1.45f * s) { LineJoin = LineJoin.Round };
+            g.DrawPath(outlinePen, rindPath);
+        }
+
+        return bmp;
+    }
+
+    private static Bitmap RenderWatermelonHand(int size)
+    {
+        var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.Clear(Color.Transparent);
+
+        float s = size / 32f;
+        using var path = new GraphicsPath();
+        path.AddArc(9.5f * s, 2.5f * s, 4.2f * s, 4.2f * s, 180, 180);
+        path.AddArc(13.7f * s, 9.5f * s, 3.6f * s, 3.6f * s, 180, 180);
+        path.AddArc(17.3f * s, 10.5f * s, 3.5f * s, 3.5f * s, 180, 180);
+        path.AddArc(20.8f * s, 12.2f * s, 3.3f * s, 3.3f * s, 180, 180);
+        path.AddLine(24.1f * s, 14f * s, 23.2f * s, 23.5f * s);
+        path.AddArc(9.8f * s, 20.5f * s, 13.4f * s, 7.5f * s, 0, 180);
+        path.AddLine(9.8f * s, 23.5f * s, 5.2f * s, 17.5f * s);
+        path.AddArc(4.8f * s, 14.2f * s, 3.8f * s, 3.8f * s, 160, 160);
+        path.AddLine(9.5f * s, 15.8f * s, 9.5f * s, 4.6f * s);
+        path.CloseFigure();
+
+        using var grad = new LinearGradientBrush(new PointF(6f * s, 2f * s), new PointF(24f * s, 28f * s),
+            Color.FromArgb(255, 255, 107, 129), Color.FromArgb(255, 22, 163, 74));
+        grad.InterpolationColors = new ColorBlend
+        {
+            Colors =
+            [
+                Color.FromArgb(255, 255, 118, 138),
+                Color.FromArgb(255, 238, 56, 88),
+                Color.FromArgb(255, 236, 253, 240),
+                Color.FromArgb(255, 22, 163, 74),
+            ],
+            Positions = [0.0f, 0.68f, 0.80f, 1.0f],
+        };
+        g.FillPath(grad, path);
+
+        using var pen = new Pen(Color.FromArgb(235, 20, 83, 45), 1.45f * s) { LineJoin = LineJoin.Round };
+        g.DrawPath(pen, path);
+
+        return bmp;
+    }
+
+    private static Bitmap RenderWatermelonIBeam(int size)
+    {
+        var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(Color.Transparent);
+
+        float s = size / 32f;
+        float cx = size * 0.5f;
+        float top = 5f * s, bot = 27f * s, cap = 4.4f * s;
+
+        using var outPen = new Pen(Color.FromArgb(230, 20, 83, 45), 3.6f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var stemPen = new Pen(Color.FromArgb(255, 255, 92, 118), 1.9f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var capPen = new Pen(Color.FromArgb(255, 74, 222, 128), 1.9f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+
+        g.DrawLine(outPen, cx, top, cx, bot);
+        g.DrawLine(outPen, cx - cap, top, cx + cap, top);
+        g.DrawLine(outPen, cx - cap, bot, cx + cap, bot);
+
+        g.DrawLine(stemPen, cx, top, cx, bot);
+        g.DrawLine(capPen, cx - cap, top, cx + cap, top);
+        g.DrawLine(capPen, cx - cap, bot, cx + cap, bot);
 
         return bmp;
     }
