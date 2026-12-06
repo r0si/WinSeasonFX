@@ -140,9 +140,36 @@ public partial class App : System.Windows.Application
         driftItem.Click += (_, _) => { _settings.ShowTaskbarDrift = !_settings.ShowTaskbarDrift; ApplyAndSave(); };
         menu.Items.Add(driftItem);
 
-        var mouseItem = new Forms.ToolStripMenuItem("主题鼠标光标皮肤") { Checked = _settings.CustomCursor };
-        mouseItem.Click += (_, _) => { _settings.CustomCursor = !_settings.CustomCursor; ApplyAndSave(); };
-        menu.Items.Add(mouseItem);
+        var cursorMenu = new Forms.ToolStripMenuItem("鼠标光标皮肤");
+        foreach (var (styleId, styleName) in new[]
+        {
+            ("crystal", "💎 水晶余晖 (Afterglow Crystal)"),
+            ("theme", "✨ 跟随当前季节主题"),
+            ("off", "关闭（恢复 Windows 默认）"),
+        })
+        {
+            var item = new Forms.ToolStripMenuItem(styleName)
+            {
+                Checked = (!_settings.CustomCursor && styleId == "off") || (_settings.CustomCursor && _settings.CursorStyle == styleId),
+            };
+            string sid = styleId;
+            item.Click += (_, _) =>
+            {
+                if (sid == "off")
+                {
+                    _settings.CustomCursor = false;
+                    _settings.CursorStyle = "off";
+                }
+                else
+                {
+                    _settings.CustomCursor = true;
+                    _settings.CursorStyle = sid;
+                }
+                ApplyAndSave();
+            };
+            cursorMenu.DropDownItems.Add(item);
+        }
+        menu.Items.Add(cursorMenu);
 
         var toggleItem = new Forms.ToolStripMenuItem(_settings.Enabled ? "暂停特效" : "恢复特效");
         toggleItem.Click += (_, _) => { _settings.Enabled = !_settings.Enabled; ApplyAndSave(); };
@@ -182,7 +209,7 @@ public partial class App : System.Windows.Application
     private void SyncCursorSkin()
     {
         string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now);
-        ThemeCursorManager.Apply(effective, _settings.Enabled && _settings.CustomCursor);
+        ThemeCursorManager.Apply(effective, _settings.Enabled && _settings.CustomCursor, _settings.CursorStyle);
     }
 
     private void ApplyAndSave()

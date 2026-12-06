@@ -201,7 +201,7 @@ public sealed class SnowCanvas : FrameworkElement
                 _activeTheme = nextTheme;
                 _cornerCacheKey = "";
                 SyncParticles(forceRebuild: true);
-                ThemeCursorManager.Apply(_activeTheme, _settings.Enabled && _settings.CustomCursor);
+                ThemeCursorManager.Apply(_activeTheme, _settings.Enabled && _settings.CustomCursor, _settings.CursorStyle);
             }
         }
 
