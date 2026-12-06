@@ -118,7 +118,7 @@ public partial class App : System.Windows.Application
         driftItem.Click += (_, _) => { _settings.ShowTaskbarDrift = !_settings.ShowTaskbarDrift; ApplyAndSave(); };
         menu.Items.Add(driftItem);
 
-        var mouseItem = new Forms.ToolStripMenuItem("鼠标拖尾与点击特效") { Checked = _settings.ShowMouseEffects };
+        var mouseItem = new Forms.ToolStripMenuItem("鼠标光晕与风场互动") { Checked = _settings.ShowMouseEffects };
         mouseItem.Click += (_, _) => { _settings.ShowMouseEffects = !_settings.ShowMouseEffects; ApplyAndSave(); };
         menu.Items.Add(mouseItem);
 

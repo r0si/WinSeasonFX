@@ -17,28 +17,10 @@ public sealed class SnowCanvas : FrameworkElement
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out POINT lpPoint);
 
-    [DllImport("user32.dll")]
-    private static extern short GetAsyncKeyState(int vKey);
-
-    private const int VK_LBUTTON = 0x01;
-
     private struct Particle
     {
         public double X, Y, R, Vx, Vy, SwayAmp, SwayFreq, Phase, Rot, VRot, Alpha;
         public int Variant;
-    }
-
-    private struct TrailSpark
-    {
-        public double X, Y, Vx, Vy, R, Life, MaxLife, Rot, VRot;
-        public byte Cr, Cg, Cb;
-        public bool IsPetal;
-    }
-
-    private struct ClickRipple
-    {
-        public double X, Y, Radius, MaxRadius, Life, MaxLife;
-        public byte Cr, Cg, Cb;
     }
 
     private SnowSettings _settings = new();
@@ -59,12 +41,11 @@ public sealed class SnowCanvas : FrameworkElement
     // Cached brushes for common glow particles to minimize GC pressure
     private readonly Dictionary<uint, RadialGradientBrush> _glowBrushCache = new();
 
-    // Mouse trail, click ripples, and cursor velocity state
-    private readonly List<TrailSpark> _trails = new(160);
-    private readonly List<ClickRipple> _ripples = new(16);
+    // Mouse ambient aura & aerodynamic wind-field state
+    private Point _cursorPos = new(-9999, -9999);
     private Point _lastMouse = new(-9999, -9999);
-    private double _mouseEmitAccum;
-    private bool _wasLeftDown;
+    private double _mouseSpeed;
+    private double _stillTime;
 
     public SnowCanvas()
     {
@@ -231,11 +212,12 @@ public sealed class SnowCanvas : FrameworkElement
         double breeze = (Math.Sin(now * 0.28) + 0.45 * Math.Sin(now * 0.74 + 1.2)) * 18.0;
         bool canAccumulate = _activeTheme is "winter" or "christmas" or "sakura" or "autumn";
 
-        // Update mouse effects (cursor trail, click ripple & burst, gentle wind swirl)
+        // Update mouse ambient light field & aerodynamic snow vortex
         Point curMouse = new(-9999, -9999);
         double mouseVx = 0, mouseVy = 0;
         if (_settings.ShowMouseEffects && TryGetLocalCursor(out curMouse))
         {
+            _cursorPos = curMouse;
             if (_lastMouse.X > -5000)
             {
                 double dx = curMouse.X - _lastMouse.X;
@@ -243,61 +225,19 @@ public sealed class SnowCanvas : FrameworkElement
                 double dist = Math.Sqrt(dx * dx + dy * dy);
                 mouseVx = dx / dt;
                 mouseVy = dy / dt;
-
-                _mouseEmitAccum += dist;
-                while (_mouseEmitAccum >= 11.0 && _trails.Count < 140)
-                {
-                    _mouseEmitAccum -= 11.0;
-                    SpawnTrailSpark(curMouse.X, curMouse.Y, mouseVx * 0.06, mouseVy * 0.06);
-                }
+                double instSpeed = dist / dt;
+                _mouseSpeed = _mouseSpeed * 0.85 + instSpeed * 0.15;
+                if (dist < 1.5) _stillTime = Math.Min(3.0, _stillTime + dt);
+                else _stillTime = Math.Max(0.0, _stillTime - dt * 4.0);
             }
             _lastMouse = curMouse;
-
-            bool leftDown = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-            if (leftDown && !_wasLeftDown && curMouse.X >= 0 && curMouse.X <= w && curMouse.Y >= 0 && curMouse.Y <= h)
-            {
-                SpawnClickEffect(curMouse.X, curMouse.Y);
-            }
-            _wasLeftDown = leftDown;
         }
         else
         {
+            _cursorPos = new(-9999, -9999);
             _lastMouse = new(-9999, -9999);
-            _trails.Clear();
-            _ripples.Clear();
-        }
-
-        // Advance trail sparks
-        for (int i = _trails.Count - 1; i >= 0; i--)
-        {
-            var s = _trails[i];
-            s.Life -= dt;
-            if (s.Life <= 0)
-            {
-                _trails.RemoveAt(i);
-                continue;
-            }
-            s.X += s.Vx * dt;
-            s.Y += s.Vy * dt;
-            s.Vx *= 0.94;
-            s.Vy = s.Vy * 0.94 + (_activeTheme is "summer" or "lunar" ? -18.0 : 28.0) * dt;
-            s.Rot += s.VRot * dt;
-            _trails[i] = s;
-        }
-
-        // Advance click ripples
-        for (int i = _ripples.Count - 1; i >= 0; i--)
-        {
-            var rp = _ripples[i];
-            rp.Life -= dt;
-            if (rp.Life <= 0)
-            {
-                _ripples.RemoveAt(i);
-                continue;
-            }
-            double progress = 1.0 - (rp.Life / rp.MaxLife);
-            rp.Radius = rp.MaxRadius * (1.0 - Math.Pow(1.0 - progress, 2.5));
-            _ripples[i] = rp;
+            _mouseSpeed = 0;
+            _stillTime = 0;
         }
 
         for (int i = 0; i < _particles.Length; i++)
@@ -307,18 +247,35 @@ public sealed class SnowCanvas : FrameworkElement
             p.X += (p.Vx + breeze * 0.35 + Math.Sin(now * p.SwayFreq + p.Phase) * p.SwayAmp) * dt;
             p.Rot += p.VRot * dt;
 
-            // Gentle wind repulsion around the cursor
+            // Smooth aerodynamic wake / swirl around cursor (fireflies gently gravitate toward lantern light)
             if (_settings.ShowMouseEffects && curMouse.X > -5000)
             {
                 double mdx = p.X - curMouse.X;
                 double mdy = p.Y - curMouse.Y;
                 double d2 = mdx * mdx + mdy * mdy;
-                if (d2 > 1.0 && d2 < 90.0 * 90.0)
+                const double fieldR = 145.0;
+                if (d2 > 4.0 && d2 < fieldR * fieldR)
                 {
                     double d = Math.Sqrt(d2);
-                    double force = (1.0 - d / 90.0) * 65.0 * dt;
-                    p.X += (mdx / d) * force + Math.Clamp(mouseVx * 0.015, -12, 12) * dt;
-                    p.Y += (mdy / d) * force * 0.6;
+                    double falloff = 1.0 - d / fieldR;
+                    double nx = mdx / d;
+                    double ny = mdy / d;
+                    if (_activeTheme == "summer")
+                    {
+                        // Fireflies gently orbit and drift toward the warm cursor lantern
+                        double pull = falloff * 24.0 * dt;
+                        p.X += (-nx * pull - ny * falloff * 28.0 * dt);
+                        p.Y += (-ny * pull + nx * falloff * 28.0 * dt);
+                    }
+                    else
+                    {
+                        // Snow/petals part smoothly & catch the cursor's slipstream vortex
+                        double push = falloff * falloff * (55.0 + Math.Min(160.0, _mouseSpeed * 0.18)) * dt;
+                        double swirl = falloff * Math.Min(90.0, _mouseSpeed * 0.10) * dt;
+                        p.X += nx * push - ny * swirl + Math.Clamp(mouseVx * 0.045, -32, 32) * falloff * dt;
+                        p.Y += ny * push * 0.65 + nx * swirl * 0.5 + Math.Clamp(mouseVy * 0.03, -24, 24) * falloff * dt;
+                        p.Rot += falloff * 2.5 * dt;
+                    }
                 }
             }
 
@@ -806,33 +763,40 @@ public sealed class SnowCanvas : FrameworkElement
             }
         }
 
-        // 4. Mouse click ripples & trail sparks
-        if (_settings.ShowMouseEffects)
+        // 4. Ambient seasonal cursor aura + still-cursor orbiting crystal glints (no trails/clicks)
+        if (_settings.ShowMouseEffects && _cursorPos.X >= -60 && _cursorPos.X <= w + 60 && _cursorPos.Y >= -60 && _cursorPos.Y <= h + 60)
         {
-            for (int i = 0; i < _ripples.Count; i++)
-            {
-                var rp = _ripples[i];
-                double fade = Math.Clamp(rp.Life / rp.MaxLife, 0.0, 1.0);
-                byte a = (byte)(fade * fade * 155);
-                if (a < 2) continue;
-                var pen = new Pen(new SolidColorBrush(Color.FromArgb(a, rp.Cr, rp.Cg, rp.Cb)), 1.4 + fade * 0.8);
-                dc.DrawEllipse(null, pen, new Point(rp.X, rp.Y), rp.Radius, rp.Radius);
-            }
+            var (ar, ag, ab) = GetAuraColor();
+            double breathe = 0.88 + 0.12 * Math.Sin(tSec * 2.1);
+            double motionBoost = Math.Min(0.14, _mouseSpeed * 0.00018);
 
-            for (int i = 0; i < _trails.Count; i++)
+            // Soft wide atmospheric lantern glow around the cursor
+            double outerR = (68.0 + Math.Min(26.0, _mouseSpeed * 0.03)) * breathe;
+            dc.DrawEllipse(GetGlowBrush(ar, ag, ab, 0.14 + motionBoost), null, _cursorPos, outerR, outerR);
+
+            // Subtle inner frost/light halo
+            double innerR = 24.0 * breathe;
+            dc.DrawEllipse(GetGlowBrush(ar, ag, ab, 0.16 + motionBoost * 0.5), null, _cursorPos, innerR, innerR);
+
+            // When cursor pauses gently, delicate crystal satellites slowly materialize & orbit
+            double stillFactor = Math.Clamp((_stillTime - 0.35) / 0.85, 0.0, 1.0);
+            if (stillFactor > 0.02)
             {
-                var s = _trails[i];
-                double fade = Math.Clamp(s.Life / s.MaxLife, 0.0, 1.0);
-                if (fade <= 0.02) continue;
-                if (s.IsPetal)
+                double ringR = 22.0 + 4.0 * Math.Sin(tSec * 1.4);
+                byte ringA = (byte)(stillFactor * 68);
+                var ringPen = new Pen(new SolidColorBrush(Color.FromArgb(ringA, ar, ag, ab)), 0.9);
+                dc.DrawEllipse(null, ringPen, _cursorPos, ringR, ringR);
+
+                int count = _activeTheme == "winter" ? 6 : 4;
+                for (int k = 0; k < count; k++)
                 {
-                    DrawPetal(dc, s.X, s.Y, s.R * (0.65 + fade * 0.45), s.Rot, s.Rot * 0.7,
-                        Color.FromArgb((byte)(fade * 215), s.Cr, s.Cg, s.Cb));
-                }
-                else
-                {
-                    double rad = s.R * (0.6 + fade * 0.8);
-                    dc.DrawEllipse(GetGlowBrush(s.Cr, s.Cg, s.Cb, fade * 0.85), null, new Point(s.X, s.Y), rad, rad);
+                    double a = tSec * 0.65 + (k * Math.PI * 2.0 / count);
+                    double ox = _cursorPos.X + Math.Cos(a) * ringR;
+                    double oy = _cursorPos.Y + Math.Sin(a) * ringR;
+                    if (_activeTheme == "winter" && k % 2 == 0)
+                        DrawCrystalFlake(dc, ox, oy, 3.8 * stillFactor, -tSec * 1.2 + k, stillFactor * 0.65);
+                    else
+                        dc.DrawEllipse(GetGlowBrush(ar, ag, ab, stillFactor * 0.72), null, new Point(ox, oy), 2.8, 2.8);
                 }
             }
         }
@@ -851,89 +815,16 @@ public sealed class SnowCanvas : FrameworkElement
         return true;
     }
 
-    private (byte R, byte G, byte B) PickThemeSparkColor()
+    private (byte R, byte G, byte B) GetAuraColor() => _activeTheme switch
     {
-        (byte R, byte G, byte B)[] pal = _activeTheme switch
-        {
-            "christmas" => [(253, 224, 130), (248, 113, 113), (110, 231, 183), (226, 240, 255)],
-            "halloween" => [(251, 146, 60), (192, 132, 252), (245, 158, 11), (167, 139, 250)],
-            "sakura" => [(255, 205, 228), (249, 168, 212), (255, 228, 240), (244, 143, 177)],
-            "summer" => [(217, 249, 157), (190, 242, 100), (254, 240, 138), (134, 239, 172)],
-            "autumn" => [(251, 146, 60), (245, 158, 11), (239, 68, 68), (253, 186, 116)],
-            "lunar" => [(253, 224, 71), (251, 191, 36), (248, 113, 113), (254, 240, 138)],
-            _ => [(214, 234, 255), (186, 224, 255), (235, 246, 255), (156, 208, 252)],
-        };
-        return pal[_rng.Next(pal.Length)];
-    }
-
-    private void SpawnTrailSpark(double x, double y, double inheritVx, double inheritVy)
-    {
-        var (r, g, b) = PickThemeSparkColor();
-        double angle = _rng.NextDouble() * Math.PI * 2;
-        double spd = 8 + _rng.NextDouble() * 24;
-        bool isPetal = _activeTheme is "sakura" or "autumn";
-        double life = 0.45 + _rng.NextDouble() * 0.35;
-        _trails.Add(new TrailSpark
-        {
-            X = x + (_rng.NextDouble() - 0.5) * 6,
-            Y = y + (_rng.NextDouble() - 0.5) * 6,
-            Vx = inheritVx + Math.Cos(angle) * spd,
-            Vy = inheritVy + Math.Sin(angle) * spd,
-            R = isPetal ? 3.2 + _rng.NextDouble() * 1.8 : 2.2 + _rng.NextDouble() * 1.6,
-            Life = life,
-            MaxLife = life,
-            Rot = _rng.NextDouble() * Math.PI * 2,
-            VRot = (_rng.NextDouble() - 0.5) * 5.0,
-            Cr = r,
-            Cg = g,
-            Cb = b,
-            IsPetal = isPetal,
-        });
-    }
-
-    private void SpawnClickEffect(double x, double y)
-    {
-        var (r, g, b) = PickThemeSparkColor();
-        if (_ripples.Count < 12)
-        {
-            _ripples.Add(new ClickRipple
-            {
-                X = x,
-                Y = y,
-                Radius = 4,
-                MaxRadius = 38 + _rng.NextDouble() * 14,
-                Life = 0.48,
-                MaxLife = 0.48,
-                Cr = r,
-                Cg = g,
-                Cb = b,
-            });
-        }
-        bool isPetal = _activeTheme is "sakura" or "autumn";
-        for (int i = 0; i < 9 && _trails.Count < 150; i++)
-        {
-            var c = PickThemeSparkColor();
-            double angle = (i / 9.0) * Math.PI * 2 + (_rng.NextDouble() - 0.5) * 0.35;
-            double spd = 42 + _rng.NextDouble() * 46;
-            double life = 0.50 + _rng.NextDouble() * 0.30;
-            _trails.Add(new TrailSpark
-            {
-                X = x,
-                Y = y,
-                Vx = Math.Cos(angle) * spd,
-                Vy = Math.Sin(angle) * spd,
-                R = isPetal ? 3.8 + _rng.NextDouble() * 1.6 : 2.6 + _rng.NextDouble() * 1.8,
-                Life = life,
-                MaxLife = life,
-                Rot = _rng.NextDouble() * Math.PI * 2,
-                VRot = (_rng.NextDouble() - 0.5) * 6.5,
-                Cr = c.R,
-                Cg = c.G,
-                Cb = c.B,
-                IsPetal = isPetal,
-            });
-        }
-    }
+        "christmas" => (253, 218, 128),
+        "halloween" => (196, 136, 255),
+        "sakura" => (255, 192, 222),
+        "summer" => (198, 246, 120),
+        "autumn" => (251, 168, 86),
+        "lunar" => (253, 210, 92),
+        _ => (196, 232, 255),
+    };
 
     private static void DrawCrystalFlake(DrawingContext dc, double x, double y, double r, double rot, double alpha)
     {
