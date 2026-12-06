@@ -140,10 +140,15 @@ public partial class App : System.Windows.Application
         driftItem.Click += (_, _) => { _settings.ShowTaskbarDrift = !_settings.ShowTaskbarDrift; ApplyAndSave(); };
         menu.Items.Add(driftItem);
 
-        var cursorMenu = new Forms.ToolStripMenuItem("鼠标光标皮肤");
+        var cursorMenu = new Forms.ToolStripMenuItem("鼠标光标皮肤（独立生效）");
         foreach (var (styleId, styleName) in new[]
         {
             ("crystal", "💎 水晶余晖 (Afterglow Crystal)"),
+            ("winter", "❄️ 冰晶雪花"),
+            ("sakura", "🌸 樱花粉晶"),
+            ("christmas", "🎄 圣诞红金"),
+            ("halloween", "🎃 万圣幽紫"),
+            ("lunar", "🏮 新春赤金"),
             ("theme", "✨ 跟随当前季节主题"),
             ("off", "关闭（恢复 Windows 默认）"),
         })
@@ -171,7 +176,7 @@ public partial class App : System.Windows.Application
         }
         menu.Items.Add(cursorMenu);
 
-        var toggleItem = new Forms.ToolStripMenuItem(_settings.Enabled ? "暂停特效" : "恢复特效");
+        var toggleItem = new Forms.ToolStripMenuItem(_settings.Enabled ? "暂停桌面飘雪/节日特效" : "开启桌面飘雪/节日特效");
         toggleItem.Click += (_, _) => { _settings.Enabled = !_settings.Enabled; ApplyAndSave(); };
         menu.Items.Add(toggleItem);
 
@@ -209,7 +214,8 @@ public partial class App : System.Windows.Application
     private void SyncCursorSkin()
     {
         string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now);
-        ThemeCursorManager.Apply(effective, _settings.Enabled && _settings.CustomCursor, _settings.CursorStyle);
+        // Cursor skin works independently even when desktop seasonal overlay is paused
+        ThemeCursorManager.Apply(effective, _settings.CustomCursor, _settings.CursorStyle);
     }
 
     private void ApplyAndSave()

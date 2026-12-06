@@ -101,14 +101,14 @@ public static class ThemeCursorManager
             Color.FromArgb(255, 186, 230, 255)),
     };
 
-    public static void Apply(string theme, bool enabled, string cursorStyle = "theme")
+    public static void Apply(string theme, bool enabled, string cursorStyle = "crystal")
     {
         if (!enabled || cursorStyle == "off")
         {
             Restore();
             return;
         }
-        string resolvedKey = cursorStyle == "crystal" ? "crystal" : theme;
+        string resolvedKey = cursorStyle == "theme" ? theme : cursorStyle;
         if (_isApplied && _appliedTheme == resolvedKey) return;
 
         int size = Math.Clamp(GetSystemMetrics(SM_CXCURSOR), 32, 64);
@@ -121,8 +121,8 @@ public static class ThemeCursorManager
         }
         else
         {
-            var pal = PaletteFor(theme);
-            ApplyCursorBitmap(RenderArrowCursor(size, pal, theme), (int)(size * 0.12), (int)(size * 0.08), OCR_NORMAL);
+            var pal = PaletteFor(resolvedKey);
+            ApplyCursorBitmap(RenderArrowCursor(size, pal, resolvedKey), (int)(size * 0.12), (int)(size * 0.08), OCR_NORMAL);
             ApplyCursorBitmap(RenderHandCursor(size, pal), (int)(size * 0.36), (int)(size * 0.08), OCR_HAND);
             ApplyCursorBitmap(RenderIBeamCursor(size, pal), size / 2, size / 2, OCR_IBEAM);
         }
