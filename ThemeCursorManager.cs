@@ -147,10 +147,17 @@ public static class ThemeCursorManager
                     hbmMask = hbmMask,
                 };
                 IntPtr hCursor = CreateIconIndirect(ref info);
+                int err1 = Marshal.GetLastWin32Error();
                 if (hCursor != IntPtr.Zero)
                 {
-                    if (!SetSystemCursor(hCursor, ocrId))
-                        DestroyIcon(hCursor);
+                    bool ok = SetSystemCursor(hCursor, ocrId);
+                    int err2 = Marshal.GetLastWin32Error();
+                    App.LogDiag($"SetSystemCursor(ocr={ocrId}, size={bmp.Width}) => ok={ok}, err={err2}");
+                    if (!ok) DestroyIcon(hCursor);
+                }
+                else
+                {
+                    App.LogDiag($"CreateIconIndirect(ocr={ocrId}) failed, err={err1}");
                 }
             }
             finally

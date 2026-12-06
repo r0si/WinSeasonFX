@@ -11,7 +11,7 @@ public sealed class SnowSettings
     public bool Topmost { get; set; } = true;
     public bool ShowCorners { get; set; } = true;
     public bool ShowTaskbarDrift { get; set; } = true;
-    public bool ShowMouseEffects { get; set; } = true;
+    public bool CustomCursor { get; set; } = true;
     public int Density { get; set; } = 100;
     public double Speed { get; set; } = 1.0;
 

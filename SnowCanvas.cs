@@ -201,7 +201,7 @@ public sealed class SnowCanvas : FrameworkElement
                 _activeTheme = nextTheme;
                 _cornerCacheKey = "";
                 SyncParticles(forceRebuild: true);
-                ThemeCursorManager.Apply(_activeTheme, _settings.Enabled && _settings.ShowMouseEffects);
+                ThemeCursorManager.Apply(_activeTheme, _settings.Enabled && _settings.CustomCursor);
             }
         }
 
@@ -216,7 +216,7 @@ public sealed class SnowCanvas : FrameworkElement
         // Update mouse ambient light field & aerodynamic snow vortex
         Point curMouse = new(-9999, -9999);
         double mouseVx = 0, mouseVy = 0;
-        if (_settings.ShowMouseEffects && TryGetLocalCursor(out curMouse))
+        if (_settings.CustomCursor && TryGetLocalCursor(out curMouse))
         {
             _cursorPos = curMouse;
             if (_lastMouse.X > -5000)
@@ -249,7 +249,7 @@ public sealed class SnowCanvas : FrameworkElement
             p.Rot += p.VRot * dt;
 
             // Smooth aerodynamic wake / swirl around cursor (fireflies gently gravitate toward lantern light)
-            if (_settings.ShowMouseEffects && curMouse.X > -5000)
+            if (_settings.CustomCursor && curMouse.X > -5000)
             {
                 double mdx = p.X - curMouse.X;
                 double mdy = p.Y - curMouse.Y;
@@ -705,13 +705,15 @@ public sealed class SnowCanvas : FrameworkElement
                 // Foreground flakes render as delicate rotating 6-point crystal snowflakes
                 if (p.R >= 4.4 && p.Variant <= 1)
                 {
-                    DrawCrystalFlake(dc, p.X, p.Y, p.R * 1.25, p.Rot, a * 0.92);
+                    DrawCrystalFlake(dc, p.X, p.Y, p.R * 1.25, p.Rot, a * 0.95);
                 }
                 else
                 {
                     double twinkle = 0.84 + 0.16 * Math.Sin(tSec * 2.4 + p.Phase * 2.0);
-                    double rad = p.R * 1.5;
-                    dc.DrawEllipse(GetGlowBrush(226, 240, 255, a * twinkle), null, new Point(p.X, p.Y), rad, rad);
+                    double rad = p.R * 1.55;
+                    // Soft cool glacial blue halo + crisp bright snow core so flakes show clearly on BOTH light and dark backgrounds
+                    dc.DrawEllipse(GetGlowBrush(128, 192, 248, a * twinkle * 0.85), null, new Point(p.X, p.Y), rad, rad);
+                    dc.DrawEllipse(GetGlowBrush(244, 250, 255, a * twinkle), null, new Point(p.X, p.Y), rad * 0.55, rad * 0.55);
                 }
             }
             else if (_activeTheme == "christmas")

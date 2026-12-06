@@ -27,14 +27,34 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        DispatcherUnhandledException += (_, args) =>
+        {
+            LogDiag($"DispatcherUnhandledException: {args.Exception}");
+            args.Handled = true;
+        };
+
         _settings = SnowSettings.Load();
+        LogDiag($"Startup: Enabled={_settings.Enabled}, Theme={_settings.Theme}, Topmost={_settings.Topmost}, CustomCursor={_settings.CustomCursor}");
         AppDomain.CurrentDomain.ProcessExit += (_, _) => ThemeCursorManager.Restore();
         _overlay = new OverlayWindow(_settings);
         _overlay.Show();
         _overlay.ApplyLayerMode();
+        LogDiag($"Overlay shown: Left={_overlay.Left}, Top={_overlay.Top}, W={_overlay.Width}, H={_overlay.Height}, Vis={_overlay.Visibility}, CanvasW={_overlay.Canvas.ActualWidth}, CanvasH={_overlay.Canvas.ActualHeight}");
         SyncCursorSkin();
 
         InitTrayIcon();
+        LogDiag("Tray icon initialized.");
+    }
+
+    public static void LogDiag(string msg)
+    {
+        try
+        {
+            var dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinSeasonFX");
+            System.IO.Directory.CreateDirectory(dir);
+            System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "debug.log"), $"[{DateTime.Now:HH:mm:ss.fff}] {msg}\n");
+        }
+        catch { }
     }
 
     private void InitTrayIcon()
@@ -120,8 +140,8 @@ public partial class App : System.Windows.Application
         driftItem.Click += (_, _) => { _settings.ShowTaskbarDrift = !_settings.ShowTaskbarDrift; ApplyAndSave(); };
         menu.Items.Add(driftItem);
 
-        var mouseItem = new Forms.ToolStripMenuItem("主题鼠标光标皮肤") { Checked = _settings.ShowMouseEffects };
-        mouseItem.Click += (_, _) => { _settings.ShowMouseEffects = !_settings.ShowMouseEffects; ApplyAndSave(); };
+        var mouseItem = new Forms.ToolStripMenuItem("主题鼠标光标皮肤") { Checked = _settings.CustomCursor };
+        mouseItem.Click += (_, _) => { _settings.CustomCursor = !_settings.CustomCursor; ApplyAndSave(); };
         menu.Items.Add(mouseItem);
 
         var toggleItem = new Forms.ToolStripMenuItem(_settings.Enabled ? "暂停特效" : "恢复特效");
@@ -162,7 +182,7 @@ public partial class App : System.Windows.Application
     private void SyncCursorSkin()
     {
         string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now);
-        ThemeCursorManager.Apply(effective, _settings.Enabled && _settings.ShowMouseEffects);
+        ThemeCursorManager.Apply(effective, _settings.Enabled && _settings.CustomCursor);
     }
 
     private void ApplyAndSave()
