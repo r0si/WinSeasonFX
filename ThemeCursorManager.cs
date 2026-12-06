@@ -192,14 +192,14 @@ public static class ThemeCursorManager
         if (resolvedKey == "watermelon")
         {
             ApplyCursorBitmap(RenderWatermelonArrow(size), (int)(size * 0.14), (int)(size * 0.12), OCR_NORMAL);
-            ApplyCursorBitmap(RenderWatermelonHand(size), (int)(size * 0.36), (int)(size * 0.08), OCR_HAND);
+            ApplyCursorBitmap(RenderWatermelonHover(size), (int)(size * 0.14), (int)(size * 0.12), OCR_HAND);
             ApplyCursorBitmap(RenderWatermelonIBeam(size), size / 2, size / 2, OCR_IBEAM);
         }
         else
         {
             var style = StyleFor(resolvedKey);
             ApplyCursorBitmap(RenderFacetedArrow(size, style), (int)(size * 0.12), (int)(size * 0.08), OCR_NORMAL);
-            ApplyCursorBitmap(RenderFacetedHand(size, style), (int)(size * 0.36), (int)(size * 0.08), OCR_HAND);
+            ApplyCursorBitmap(RenderFacetedHover(size, style), (int)(size * 0.14), (int)(size * 0.10), OCR_HAND);
             ApplyCursorBitmap(RenderFacetedIBeam(size, style), size / 2, size / 2, OCR_IBEAM);
         }
 
@@ -455,7 +455,7 @@ public static class ThemeCursorManager
         }
     }
 
-    private static Bitmap RenderFacetedHand(int size, CrystalStyle st)
+    private static Bitmap RenderFacetedHover(int size, CrystalStyle st)
     {
         var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
@@ -464,31 +464,62 @@ public static class ThemeCursorManager
         g.Clear(Color.Transparent);
 
         float s = size / 32f;
-        using var path = new GraphicsPath();
-        path.AddArc(9.5f * s, 2.5f * s, 4.2f * s, 4.2f * s, 180, 180);
-        path.AddArc(13.7f * s, 9.5f * s, 3.6f * s, 3.6f * s, 180, 180);
-        path.AddArc(17.3f * s, 10.5f * s, 3.5f * s, 3.5f * s, 180, 180);
-        path.AddArc(20.8f * s, 12.2f * s, 3.3f * s, 3.3f * s, 180, 180);
-        path.AddLine(24.1f * s, 14f * s, 23.2f * s, 23.5f * s);
-        path.AddArc(9.8f * s, 20.5f * s, 13.4f * s, 7.5f * s, 0, 180);
-        path.AddLine(9.8f * s, 23.5f * s, 5.2f * s, 17.5f * s);
-        path.AddArc(4.8f * s, 14.2f * s, 3.8f * s, 3.8f * s, 160, 160);
-        path.AddLine(9.5f * s, 15.8f * s, 9.5f * s, 4.6f * s);
-        path.CloseFigure();
+        // Sleek tilted crystal diamond-wand pointer with glowing halo (for link hover)
+        PointF tip = new(4.5f * s, 3.2f * s);
+        PointF leftMid = new(7.5f * s, 18.2f * s);
+        PointF basePt = new(21.2f * s, 21.8f * s);
+        PointF rightMid = new(18.2f * s, 7.2f * s);
+        PointF center = new(12.8f * s, 12.6f * s);
+        PointF[] diamond = [tip, leftMid, basePt, rightMid];
 
-        using var grad = new LinearGradientBrush(new PointF(6f * s, 2f * s), new PointF(24f * s, 28f * s), st.Stop0, st.Stop3);
-        grad.InterpolationColors = new ColorBlend
+        // Soft glowing hover ring around the tip
+        using (var ringPen = new Pen(Color.FromArgb(145, st.Stop1), 1.2f * s))
+            g.DrawEllipse(ringPen, tip.X - 3.6f * s, tip.Y - 3.6f * s, 7.2f * s, 7.2f * s);
+
+        using (var shadow = new GraphicsPath())
         {
-            Colors = [st.Stop0, st.Stop1, st.Stop2, st.Stop3],
-            Positions = [0.0f, 0.38f, 0.72f, 1.0f],
-        };
-        g.FillPath(grad, path);
+            PointF[] sh = Array.ConvertAll(diamond, p => new PointF(p.X + 1.0f * s, p.Y + 1.4f * s));
+            shadow.AddPolygon(sh);
+            using var sb = new SolidBrush(Color.FromArgb(65, 16, 20, 44));
+            g.FillPath(sb, shadow);
+        }
 
-        using var outerPen = new Pen(st.Bezel, 1.45f * s) { LineJoin = LineJoin.Round };
-        g.DrawPath(outerPen, path);
-        using var innerPen = new Pen(Color.FromArgb(180, 255, 255, 255), 0.65f * s) { LineJoin = LineJoin.Round };
-        g.DrawPath(innerPen, path);
+        using (var body = new GraphicsPath())
+        {
+            body.AddPolygon(diamond);
+            using var grad = new LinearGradientBrush(tip, basePt, st.Stop0, st.Stop3);
+            grad.InterpolationColors = new ColorBlend
+            {
+                Colors = [st.Stop0, st.Stop1, st.Stop2, st.Stop3],
+                Positions = [0.0f, 0.36f, 0.72f, 1.0f],
+            };
+            g.FillPath(grad, body);
 
+            // Cut facets
+            using (var f1 = new GraphicsPath())
+            {
+                PointF[] pts = [tip, leftMid, center];
+                f1.AddPolygon(pts);
+                using var b1 = new SolidBrush(Color.FromArgb(130, 255, 255, 255));
+                g.FillPath(b1, f1);
+            }
+            using (var f2 = new GraphicsPath())
+            {
+                PointF[] pts = [center, basePt, rightMid];
+                f2.AddPolygon(pts);
+                using var b2 = new SolidBrush(Color.FromArgb(110, st.FacetWarm));
+                g.FillPath(b2, f2);
+            }
+
+            using var ridge = new Pen(st.Ridge, 0.85f * s);
+            g.DrawLine(ridge, tip, basePt);
+            g.DrawLine(ridge, leftMid, rightMid);
+
+            using var outerPen = new Pen(st.Bezel, 1.5f * s) { LineJoin = LineJoin.Round };
+            g.DrawPath(outerPen, body);
+        }
+
+        DrawSeasonalCharm(g, 24.0f * s, 11.2f * s, s, st);
         return bmp;
     }
 
@@ -630,44 +661,44 @@ public static class ThemeCursorManager
         return bmp;
     }
 
-    private static Bitmap RenderWatermelonHand(int size)
+    private static Bitmap RenderWatermelonHover(int size)
     {
-        var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        // Cute bitten watermelon slice + glowing sparkle star for link hover (no plain hand!)
+        var bmp = RenderWatermelonArrow(size);
         using var g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        g.Clear(Color.Transparent);
-
         float s = size / 32f;
-        using var path = new GraphicsPath();
-        path.AddArc(9.5f * s, 2.5f * s, 4.2f * s, 4.2f * s, 180, 180);
-        path.AddArc(13.7f * s, 9.5f * s, 3.6f * s, 3.6f * s, 180, 180);
-        path.AddArc(17.3f * s, 10.5f * s, 3.5f * s, 3.5f * s, 180, 180);
-        path.AddArc(20.8f * s, 12.2f * s, 3.3f * s, 3.3f * s, 180, 180);
-        path.AddLine(24.1f * s, 14f * s, 23.2f * s, 23.5f * s);
-        path.AddArc(9.8f * s, 20.5f * s, 13.4f * s, 7.5f * s, 0, 180);
-        path.AddLine(9.8f * s, 23.5f * s, 5.2f * s, 17.5f * s);
-        path.AddArc(4.8f * s, 14.2f * s, 3.8f * s, 3.8f * s, 160, 160);
-        path.AddLine(9.5f * s, 15.8f * s, 9.5f * s, 4.6f * s);
-        path.CloseFigure();
 
-        using var grad = new LinearGradientBrush(new PointF(6f * s, 2f * s), new PointF(24f * s, 28f * s),
-            Color.FromArgb(255, 255, 107, 129), Color.FromArgb(255, 22, 163, 74));
-        grad.InterpolationColors = new ColorBlend
+        // Take a cute scalloped bite out of the upper-right flesh edge using SourceCopy transparent circles
+        g.CompositingMode = CompositingMode.SourceCopy;
+        using (var clear = new SolidBrush(Color.Transparent))
         {
-            Colors =
-            [
-                Color.FromArgb(255, 255, 118, 138),
-                Color.FromArgb(255, 238, 56, 88),
-                Color.FromArgb(255, 236, 253, 240),
-                Color.FromArgb(255, 22, 163, 74),
-            ],
-            Positions = [0.0f, 0.68f, 0.80f, 1.0f],
-        };
-        g.FillPath(grad, path);
+            g.FillEllipse(clear, 13.2f * s, 4.0f * s, 5.2f * s, 5.2f * s);
+            g.FillEllipse(clear, 16.4f * s, 6.4f * s, 4.8f * s, 4.8f * s);
+        }
 
-        using var pen = new Pen(Color.FromArgb(235, 20, 83, 45), 1.45f * s) { LineJoin = LineJoin.Round };
-        g.DrawPath(pen, path);
+        // Switch back to SourceOver and add a bright juicy sparkle star + mini juice droplets
+        g.CompositingMode = CompositingMode.SourceOver;
+        float sx = 22.8f * s, sy = 7.4f * s;
+        PointF[] star =
+        [
+            new(sx, sy - 4.0f * s),
+            new(sx + 1.1f * s, sy - 1.1f * s),
+            new(sx + 4.0f * s, sy),
+            new(sx + 1.1f * s, sy + 1.1f * s),
+            new(sx, sy + 4.0f * s),
+            new(sx - 1.1f * s, sy + 1.1f * s),
+            new(sx - 4.0f * s, sy),
+            new(sx - 1.1f * s, sy - 1.1f * s),
+        ];
+        using var sb = new SolidBrush(Color.FromArgb(255, 255, 232, 118));
+        using var sp = new Pen(Color.FromArgb(220, 225, 29, 72), 0.9f * s) { LineJoin = LineJoin.Round };
+        g.FillPolygon(sb, star);
+        g.DrawPolygon(sp, star);
+
+        using var drop = new SolidBrush(Color.FromArgb(230, 255, 96, 122));
+        g.FillEllipse(drop, 17.8f * s, 3.0f * s, 2.0f * s, 2.0f * s);
 
         return bmp;
     }
