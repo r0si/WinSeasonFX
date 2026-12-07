@@ -135,4 +135,60 @@ public static class ThemeResolver
             if (t.Id == configured) return t.Id;
         return ResolveAuto(date, dayNightAuto);
     }
+
+    private static DateTime _cachedHolidayDate = DateTime.MinValue;
+    private static (bool IsHoliday, string Name, string EggTheme) _cachedHolidayResult;
+
+    /// <summary>
+    /// Checks whether the given date is an exact holiday day (lunar or solar),
+    /// returning the holiday name and the matching Easter egg theme (cached per calendar day).
+    /// </summary>
+    public static (bool IsHoliday, string Name, string EggTheme) GetHolidayToday(DateTime date)
+    {
+        if (date.Date == _cachedHolidayDate) return _cachedHolidayResult;
+        var res = ComputeHolidayToday(date);
+        _cachedHolidayDate = date.Date;
+        _cachedHolidayResult = res;
+        return res;
+    }
+
+    private static (bool IsHoliday, string Name, string EggTheme) ComputeHolidayToday(DateTime date)
+    {
+        // 1. Exact Chinese Lunar holidays
+        try
+        {
+            var cal = new ChineseLunisolarCalendar();
+            int year = cal.GetYear(date);
+            int leapMonth = cal.GetLeapMonth(year);
+            int rawMonth = cal.GetMonth(date);
+            int day = cal.GetDayOfMonth(date);
+            bool isLeap = leapMonth > 0 && rawMonth == leapMonth;
+            int lunarMonth = (leapMonth > 0 && rawMonth >= leapMonth) ? rawMonth - 1 : rawMonth;
+            int daysInMonth = cal.GetDaysInMonth(year, rawMonth);
+
+            if (!isLeap)
+            {
+                if (lunarMonth == 12 && day == daysInMonth) return (true, "除夕", "lunar");
+                if (lunarMonth == 1 && day == 1) return (true, "春节", "lunar");
+                if (lunarMonth == 1 && day == 15) return (true, "元宵节", "lunar");
+                if (lunarMonth == 5 && day == 5) return (true, "端午节", "summer");
+                if (lunarMonth == 7 && day == 7) return (true, "七夕节", "starry");
+                if (lunarMonth == 8 && day == 15) return (true, "中秋节", "starry");
+            }
+        }
+        catch { }
+
+        // 2. Exact Solar holidays
+        return (date.Month, date.Day) switch
+        {
+            (1, 1) => (true, "元旦", "lunar"),
+            (2, 14) => (true, "情人节", "sakura"),
+            (10, 31) => (true, "万圣夜", "halloween"),
+            (12, 21) or (12, 22) => (true, "冬至", "winter"),
+            (12, 24) => (true, "平安夜", "christmas"),
+            (12, 25) => (true, "圣诞节", "christmas"),
+            (12, 31) => (true, "跨年夜", "lunar"),
+            _ => (false, "", ""),
+        };
+    }
 }

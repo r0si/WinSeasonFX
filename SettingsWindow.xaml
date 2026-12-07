@@ -136,7 +136,7 @@
                         <CheckBox x:Name="ChkTopmost" Content="全屏穿透置顶（取消则仅桌面底层）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkWindowTopDrift" Content="🪟 活动窗口顶边积雪" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkAudioReactive" Content="🎵 系统音频律动极光" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
-                        <CheckBox x:Name="ChkHolidayEggs" Content="🎉 节日随机彩蛋（定时/快捷键触发）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkHolidayEggs" Content="🎉 节日当天彩蛋（当天首开 + 偶发惊喜）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkDayNightAuto" Content="🌙 自动昼夜切换（夜晚星空）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkAutoPause" Content="🎮 全屏游戏/视频自动暂停" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkBattery" Content="🔋 电池省电模式降帧" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>

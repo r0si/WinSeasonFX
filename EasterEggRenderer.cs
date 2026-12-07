@@ -44,13 +44,15 @@ public sealed class EasterEggRenderer
     private double _elapsed;
     private double _duration = 6.5;
     private double _autoCooldown;
+    private double _startupWait = 3.5;
+    private DateTime _lastHolidayGreetingDate = DateTime.MinValue;
 
     public bool IsActive => _active;
 
     public EasterEggRenderer()
     {
-        // First ambient Easter egg after 8–14 minutes of uptime
-        _autoCooldown = 480 + _rng.NextDouble() * 360;
+        // Ambient surprise interval on holiday days (12–18 minutes)
+        _autoCooldown = 720 + _rng.NextDouble() * 360;
     }
 
     public static string LabelOf(string theme) => theme switch
@@ -260,9 +262,31 @@ public sealed class EasterEggRenderer
         {
             if (autoEnabled && w > 100 && h > 100)
             {
-                _autoCooldown -= dt;
-                if (_autoCooldown <= 0)
-                    Trigger(currentTheme, w, h);
+                var holiday = ThemeResolver.GetHolidayToday(DateTime.Now);
+                if (holiday.IsHoliday)
+                {
+                    // 1) Greeting spectacle once on holiday startup / date rollover (after brief settle)
+                    if (_lastHolidayGreetingDate != DateTime.Today)
+                    {
+                        _startupWait -= dt;
+                        if (_startupWait <= 0)
+                        {
+                            _lastHolidayGreetingDate = DateTime.Today;
+                            App.LogDiag($"Holiday day greeting Easter egg: {holiday.Name} -> {holiday.EggTheme}");
+                            Trigger(holiday.EggTheme, w, h);
+                        }
+                    }
+                    else
+                    {
+                        // 2) Occasional ambient surprises throughout the holiday day
+                        _autoCooldown -= dt;
+                        if (_autoCooldown <= 0)
+                        {
+                            App.LogDiag($"Holiday ambient Easter egg: {holiday.Name} -> {holiday.EggTheme}");
+                            Trigger(holiday.EggTheme, w, h);
+                        }
+                    }
+                }
             }
             return;
         }
