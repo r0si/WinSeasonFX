@@ -14,6 +14,7 @@ public partial class OverlayWindow : Window
     private const int WS_EX_NOACTIVATE = 0x08000000;
 
     private const int WM_WINDOWPOSCHANGING = 0x0046;
+    private const int WM_DPICHANGED = 0x02E0;
     private static readonly IntPtr HWND_BOTTOM = new(1);
     private static readonly IntPtr HWND_TOPMOST = new(-1);
     private const uint SWP_NOSIZE = 0x0001;
@@ -73,6 +74,10 @@ public partial class OverlayWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg == WM_DPICHANGED)
+        {
+            Dispatcher.BeginInvoke(SyncBounds);
+        }
         if (msg == WM_WINDOWPOSCHANGING && !_settings.Topmost && lParam != IntPtr.Zero)
         {
             var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);

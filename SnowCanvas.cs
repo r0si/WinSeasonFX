@@ -17,6 +17,17 @@ public sealed class SnowCanvas : FrameworkElement
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out POINT lpPoint);
 
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+
+    private static readonly (byte R, byte G, byte B)[] StarryPalette = [(232, 240, 255), (196, 214, 255), (254, 244, 186), (178, 198, 255), (255, 255, 255)];
+    private static readonly (byte R, byte G, byte B)[] ChristmasPalette = [(226, 240, 255), (226, 240, 255), (253, 224, 130), (248, 113, 113), (110, 231, 183)];
+    private static readonly (byte R, byte G, byte B)[] SummerPalette = [(217, 249, 157), (190, 242, 100), (254, 240, 138), (134, 239, 172), (253, 224, 71)];
+    private static readonly (byte R, byte G, byte B)[] LunarPalette = [(253, 224, 71), (251, 191, 36), (248, 113, 113), (254, 240, 138), (251, 146, 60)];
+    private static readonly (byte R, byte G, byte B)[] HalloweenPalette = [(251, 146, 60), (192, 132, 252), (245, 158, 11), (167, 139, 250), (253, 186, 116)];
+    private static readonly (byte R, byte G, byte B)[] SakuraPalette = [(255, 205, 228), (249, 168, 212), (255, 228, 240), (244, 143, 177), (252, 188, 216)];
+    private static readonly (byte R, byte G, byte B)[] AutumnPalette = [(251, 146, 60), (245, 158, 11), (239, 68, 68), (253, 186, 116), (234, 88, 12)];
+
     private struct Particle
     {
         public double X, Y, R, Vx, Vy, SwayAmp, SwayFreq, Phase, Rot, VRot, Alpha;
@@ -26,6 +37,17 @@ public sealed class SnowCanvas : FrameworkElement
     private struct RainSplash
     {
         public double X, Radius, MaxRadius, Life, MaxLife;
+    }
+
+    private struct ClickRipple
+    {
+        public double X, Y, Radius, MaxRadius, Life, MaxLife;
+    }
+
+    private struct BurstSpark
+    {
+        public double X, Y, Vx, Vy, R, Life, MaxLife;
+        public byte Cr, Cg, Cb;
     }
 
     private struct ShootingStar
@@ -39,22 +61,35 @@ public sealed class SnowCanvas : FrameworkElement
     private double _lastTime;
     private double _lastDateCheck;
     private double _lastStateCheck;
+    private double _lastWinCheck;
     private bool _fullscreenPaused;
     private bool _batteryThrottled;
     private string _activeTheme = "winter";
     private Particle[] _particles = [];
     private readonly List<RainSplash> _splashes = new(24);
+    private readonly List<ClickRipple> _clickRipples = new(12);
+    private readonly List<BurstSpark> _sparks = new(48);
     private ShootingStar _shootingStar;
+    private bool _wasLeftDown;
 
     private const int DriftBins = 96;
     private readonly double[] _drift = new double[DriftBins];
+
+    // Active window top-edge snow accumulation
+    private const int WinDriftBins = 48;
+    private readonly double[] _winDrift = new double[WinDriftBins];
+    private IntPtr _trackedHwnd;
+    private Rect _trackedWinRect;
+    private bool _hasTrackedWin;
 
     // Cached offscreen bitmap for static corner decorations (zero per-frame cost)
     private RenderTargetBitmap? _cornerCache;
     private string _cornerCacheKey = "";
 
-    // Cached brushes for common glow particles to minimize GC pressure
+    // Zero-GC frozen brush & pen caches
     private readonly Dictionary<uint, RadialGradientBrush> _glowBrushCache = new();
+    private readonly Dictionary<uint, SolidColorBrush> _solidBrushCache = new();
+    private readonly Dictionary<ulong, Pen> _penCache = new();
 
     // Mouse ambient aura & aerodynamic wind-field state
     private Point _cursorPos = new(-9999, -9999);
@@ -77,13 +112,13 @@ public sealed class SnowCanvas : FrameworkElement
     public void BindSettings(SnowSettings settings)
     {
         _settings = settings;
-        _activeTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme);
+        _activeTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme, _settings.DayNightAuto);
         _cornerCacheKey = "";
     }
 
     public void NotifySettingsChanged()
     {
-        _activeTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme);
+        _activeTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme, _settings.DayNightAuto);
         _cornerCacheKey = "";
         SyncParticles(forceRebuild: true);
         InvalidateVisual();
@@ -243,28 +278,43 @@ public sealed class SnowCanvas : FrameworkElement
         if (now - _lastDateCheck > 60.0)
         {
             _lastDateCheck = now;
-            var nextTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme);
+            var nextTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme, _settings.DayNightAuto);
             if (nextTheme != _activeTheme)
             {
                 _activeTheme = nextTheme;
                 _cornerCacheKey = "";
                 SyncParticles(forceRebuild: true);
-                ThemeCursorManager.Apply(_activeTheme, _settings.CustomCursor, _settings.CursorStyle, _settings.CursorScale, _settings.CustomCursorFolder);
+                ThemeCursorManager.Apply(_activeTheme, _settings.CustomCursor, _settings.CursorStyle, _settings.CursorScale, _settings.CustomCursorFolder, _settings.AnimatedCursors);
             }
         }
+
+        if (_settings.AudioReactive)
+            AudioReactiveService.Sample(dt);
 
         if (_particles.Length == 0) SyncParticles(forceRebuild: true);
 
         double w = ActualWidth;
         double h = ActualHeight;
         double speedMul = Math.Clamp(_settings.Speed, 0.3, 2.5);
-        double breeze = (Math.Sin(now * 0.28) + 0.45 * Math.Sin(now * 0.74 + 1.2)) * 18.0;
+        double audioWind = _settings.AudioReactive ? AudioReactiveService.Beat * 24.0 : 0.0;
+        double breeze = (Math.Sin(now * 0.28) + 0.45 * Math.Sin(now * 0.74 + 1.2)) * 18.0 + audioWind;
         bool canAccumulate = _activeTheme is "winter" or "christmas" or "sakura" or "autumn";
 
-        // Update mouse ambient light field & aerodynamic snow vortex
+        // Track foreground window top edge at ~8 Hz for window-top snow accumulation
+        if (_settings.WindowTopDrift && canAccumulate && (now - _lastWinCheck) > 0.12)
+        {
+            _lastWinCheck = now;
+            UpdateTrackedWindow(w, h);
+        }
+        else if (!_settings.WindowTopDrift || !canAccumulate)
+        {
+            _hasTrackedWin = false;
+        }
+
+        // Update mouse ambient light field, click effect & aerodynamic snow vortex
         Point curMouse = new(-9999, -9999);
         double mouseVx = 0, mouseVy = 0;
-        if (_settings.CustomCursor && TryGetLocalCursor(out curMouse))
+        if (TryGetLocalCursor(out curMouse))
         {
             _cursorPos = curMouse;
             if (_lastMouse.X > -5000)
@@ -280,6 +330,15 @@ public sealed class SnowCanvas : FrameworkElement
                 else _stillTime = Math.Max(0.0, _stillTime - dt * 4.0);
             }
             _lastMouse = curMouse;
+
+            // Detect left-click edge for optional click ripple / sparkle burst
+            bool leftDown = (GetAsyncKeyState(0x01) & 0x8000) != 0;
+            if (leftDown && !_wasLeftDown && _settings.ClickEffect != "off"
+                && curMouse.X >= 0 && curMouse.X <= w && curMouse.Y >= 0 && curMouse.Y <= h)
+            {
+                SpawnClickEffect(curMouse.X, curMouse.Y);
+            }
+            _wasLeftDown = leftDown;
         }
         else
         {
@@ -287,6 +346,7 @@ public sealed class SnowCanvas : FrameworkElement
             _lastMouse = new(-9999, -9999);
             _mouseSpeed = 0;
             _stillTime = 0;
+            _wasLeftDown = false;
         }
 
         for (int i = 0; i < _particles.Length; i++)
@@ -328,7 +388,18 @@ public sealed class SnowCanvas : FrameworkElement
                 }
             }
 
-            if (p.Vy > 0 && p.Y >= h - 4)
+            // Land softly on active foreground window's top edge
+            if (_hasTrackedWin && p.Vy > 0
+                && p.Y >= _trackedWinRect.Top - 3 && p.Y <= _trackedWinRect.Top + 5
+                && p.X >= _trackedWinRect.Left + 10 && p.X <= _trackedWinRect.Right - 10
+                && _rng.NextDouble() < 0.42)
+            {
+                double norm = (p.X - _trackedWinRect.Left) / Math.Max(1.0, _trackedWinRect.Width);
+                DepositWindowDrift(norm, 0.55 * Math.Min(1.4, p.R / 2.6));
+                p.Y = -8 - _rng.NextDouble() * 16;
+                p.X = _rng.NextDouble() * w;
+            }
+            else if (p.Vy > 0 && p.Y >= h - 4)
             {
                 if (_activeTheme == "rain" && _settings.ShowTaskbarDrift && _splashes.Count < 20 && _rng.NextDouble() < 0.35)
                 {
@@ -359,6 +430,27 @@ public sealed class SnowCanvas : FrameworkElement
             if (sp.Life <= 0) { _splashes.RemoveAt(i); continue; }
             sp.Radius = sp.MaxRadius * (1.0 - sp.Life / sp.MaxLife);
             _splashes[i] = sp;
+        }
+
+        // Advance click ripples & burst sparks
+        for (int i = _clickRipples.Count - 1; i >= 0; i--)
+        {
+            var r = _clickRipples[i];
+            r.Life -= dt;
+            if (r.Life <= 0) { _clickRipples.RemoveAt(i); continue; }
+            r.Radius = r.MaxRadius * (1.0 - r.Life / r.MaxLife);
+            _clickRipples[i] = r;
+        }
+        for (int i = _sparks.Count - 1; i >= 0; i--)
+        {
+            var sp = _sparks[i];
+            sp.Life -= dt;
+            if (sp.Life <= 0) { _sparks.RemoveAt(i); continue; }
+            sp.X += sp.Vx * dt;
+            sp.Y += sp.Vy * dt;
+            sp.Vy += 120.0 * dt;
+            sp.Vx *= 0.96;
+            _sparks[i] = sp;
         }
 
         // Occasional shooting star in starry theme
@@ -406,6 +498,217 @@ public sealed class SnowCanvas : FrameworkElement
         if (_glowBrushCache.Count > 256) _glowBrushCache.Clear();
         _glowBrushCache[key] = brush;
         return brush;
+    }
+
+    private SolidColorBrush GetSolidBrush(byte r, byte g, byte b, byte a)
+    {
+        byte aBucket = (byte)((a / 8) * 8);
+        uint key = ((uint)aBucket << 24) | ((uint)r << 16) | ((uint)g << 8) | b;
+        if (_solidBrushCache.TryGetValue(key, out var cached)) return cached;
+        var brush = new SolidColorBrush(Color.FromArgb(aBucket, r, g, b));
+        brush.Freeze();
+        if (_solidBrushCache.Count > 256) _solidBrushCache.Clear();
+        _solidBrushCache[key] = brush;
+        return brush;
+    }
+
+    private Pen GetPen(byte r, byte g, byte b, byte a, double thickness)
+    {
+        byte aBucket = (byte)((a / 8) * 8);
+        uint tBucket = (uint)Math.Clamp((int)Math.Round(thickness * 10), 5, 100);
+        ulong key = ((ulong)tBucket << 32) | ((uint)aBucket << 24) | ((uint)r << 16) | ((uint)g << 8) | b;
+        if (_penCache.TryGetValue(key, out var cached)) return cached;
+        var pen = new Pen(GetSolidBrush(r, g, b, aBucket), tBucket / 10.0)
+        {
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round,
+        };
+        pen.Freeze();
+        if (_penCache.Count > 256) _penCache.Clear();
+        _penCache[key] = pen;
+        return pen;
+    }
+
+    private void UpdateTrackedWindow(double w, double h)
+    {
+        var b = WindowEdgeTracker.GetActiveWindowBounds();
+        if (b == null)
+        {
+            if (_hasTrackedWin) ScatterWindowDrift();
+            _hasTrackedWin = false;
+            _trackedHwnd = IntPtr.Zero;
+            return;
+        }
+
+        var source = PresentationSource.FromVisual(this);
+        var win = Window.GetWindow(this);
+        if (source?.CompositionTarget == null || win == null) return;
+
+        var m = source.CompositionTarget.TransformFromDevice;
+        var tl = m.Transform(new Point(b.Value.Left, b.Value.Top));
+        var br = m.Transform(new Point(b.Value.Right, b.Value.Bottom));
+        var localRect = new Rect(
+            new Point(tl.X - win.Left, tl.Y - win.Top),
+            new Point(br.X - win.Left, br.Y - win.Top));
+
+        bool visibleOnThisMonitor = localRect.Top >= 20 && localRect.Top <= h - 48
+            && localRect.Right > 40 && localRect.Left < w - 40 && localRect.Width >= 140;
+
+        if (!visibleOnThisMonitor)
+        {
+            if (_hasTrackedWin) ScatterWindowDrift();
+            _hasTrackedWin = false;
+            _trackedHwnd = IntPtr.Zero;
+            return;
+        }
+
+        bool moved = !_hasTrackedWin || _trackedHwnd != b.Value.Hwnd
+            || Math.Abs(localRect.Left - _trackedWinRect.Left) > 6
+            || Math.Abs(localRect.Top - _trackedWinRect.Top) > 6
+            || Math.Abs(localRect.Width - _trackedWinRect.Width) > 10;
+
+        if (moved)
+        {
+            if (_hasTrackedWin) ScatterWindowDrift();
+            Array.Clear(_winDrift, 0, WinDriftBins);
+            _trackedHwnd = b.Value.Hwnd;
+            _trackedWinRect = localRect;
+            _hasTrackedWin = true;
+        }
+    }
+
+    private void DepositWindowDrift(double normX, double amount)
+    {
+        int center = (int)(Math.Clamp(normX, 0, 1) * (WinDriftBins - 1));
+        for (int offset = -3; offset <= 3; offset++)
+        {
+            int idx = center + offset;
+            if (idx <= 0 || idx >= WinDriftBins - 1) continue;
+            double wt = Math.Exp(-(offset * offset) / 3.2);
+            _winDrift[idx] = Math.Min(13.0, _winDrift[idx] + amount * wt);
+        }
+        for (int i = 1; i < WinDriftBins - 1; i++)
+            _winDrift[i] = _winDrift[i] * 0.90 + (_winDrift[i - 1] + _winDrift[i + 1]) * 0.05;
+    }
+
+    private void ScatterWindowDrift()
+    {
+        if (!_hasTrackedWin) return;
+        var (cr, cg, cb) = ThemeAccentRgb();
+        for (int i = 2; i < WinDriftBins - 2; i += 4)
+        {
+            if (_winDrift[i] < 1.2 || _sparks.Count >= 44) continue;
+            double t = (double)i / (WinDriftBins - 1);
+            _sparks.Add(new BurstSpark
+            {
+                X = _trackedWinRect.Left + t * _trackedWinRect.Width,
+                Y = _trackedWinRect.Top - _winDrift[i] * 0.5,
+                Vx = (_rng.NextDouble() - 0.5) * 65,
+                Vy = -(15 + _rng.NextDouble() * 35),
+                R = 1.8 + _rng.NextDouble() * 1.4,
+                Life = 0.65,
+                MaxLife = 0.65,
+                Cr = cr, Cg = cg, Cb = cb,
+            });
+        }
+    }
+
+    private (byte R, byte G, byte B) ThemeAccentRgb() => _activeTheme switch
+    {
+        "sakura" => (255, 192, 224),
+        "autumn" => (253, 174, 96),
+        "christmas" => (253, 224, 130),
+        "halloween" => (208, 146, 255),
+        "summer" => (190, 248, 128),
+        "lunar" => (254, 220, 96),
+        "rain" => (156, 214, 255),
+        "starry" => (196, 212, 255),
+        _ => (220, 240, 255),
+    };
+
+    private void SpawnClickEffect(double x, double y)
+    {
+        if (_clickRipples.Count < 10)
+            _clickRipples.Add(new ClickRipple { X = x, Y = y, Radius = 4, MaxRadius = 42, Life = 0.42, MaxLife = 0.42 });
+
+        if (_settings.ClickEffect == "burst")
+        {
+            var (cr, cg, cb) = ThemeAccentRgb();
+            for (int k = 0; k < 8 && _sparks.Count < 48; k++)
+            {
+                double ang = (k / 8.0) * Math.PI * 2 + _rng.NextDouble() * 0.35;
+                double spd = 55 + _rng.NextDouble() * 75;
+                _sparks.Add(new BurstSpark
+                {
+                    X = x, Y = y,
+                    Vx = Math.Cos(ang) * spd,
+                    Vy = Math.Sin(ang) * spd - 20,
+                    R = 1.8 + _rng.NextDouble() * 1.5,
+                    Life = 0.48,
+                    MaxLife = 0.48,
+                    Cr = cr, Cg = cg, Cb = cb,
+                });
+            }
+        }
+    }
+
+    private void DrawWindowTopDrift(DrawingContext dc)
+    {
+        if (!_hasTrackedWin) return;
+        double maxH = 0;
+        for (int i = 0; i < WinDriftBins; i++) if (_winDrift[i] > maxH) maxH = _winDrift[i];
+        if (maxH < 0.6) return;
+
+        double left = _trackedWinRect.Left + 8;
+        double width = Math.Max(20, _trackedWinRect.Width - 16);
+        double baseY = _trackedWinRect.Top + 1;
+
+        var geo = new StreamGeometry();
+        using (var gc = geo.Open())
+        {
+            gc.BeginFigure(new Point(left, baseY), true, true);
+            for (int i = 0; i < WinDriftBins; i++)
+            {
+                double t = (double)i / (WinDriftBins - 1);
+                double x = left + t * width;
+                double y = baseY - _winDrift[i] * Math.Pow(Math.Sin(t * Math.PI), 0.4);
+                gc.LineTo(new Point(x, y), true, false);
+            }
+            gc.LineTo(new Point(left + width, baseY), true, false);
+        }
+        geo.Freeze();
+
+        var (cr, cg, cb) = _activeTheme switch
+        {
+            "sakura" => ((byte)255, (byte)208, (byte)230),
+            "autumn" => ((byte)253, (byte)182, (byte)108),
+            _ => ((byte)236, (byte)246, (byte)255),
+        };
+        dc.DrawGeometry(GetSolidBrush(cr, cg, cb, 192), GetPen(cr, cg, cb, 224, 1.1), geo);
+    }
+
+    private void DrawAudioAurora(DrawingContext dc, double w, double h, double tSec)
+    {
+        if (!_settings.AudioReactive) return;
+        double e = AudioReactiveService.Energy;
+        if (e < 0.025) return;
+
+        var (cr, cg, cb) = ThemeAccentRgb();
+        double barH = 3.0 + e * 14.0 + AudioReactiveService.Beat * 8.0;
+        byte topA = (byte)Math.Clamp((int)(e * 115 + AudioReactiveService.Beat * 65), 16, 168);
+        var grad = new LinearGradientBrush(Color.FromArgb(0, cr, cg, cb), Color.FromArgb(topA, cr, cg, cb), 90);
+        grad.Freeze();
+        dc.DrawRectangle(grad, null, new Rect(0, h - barH, w, barH));
+
+        // Soft pulsing nodes along the taskbar reacting to music energy
+        int nodes = 12;
+        for (int i = 0; i < nodes; i++)
+        {
+            double nx = ((i + 0.5) / nodes) * w;
+            double wave = 0.5 + 0.5 * Math.Sin(tSec * 4.5 + i * 0.9);
+            double rad = 10 + e * 24 * wave;
+            dc.DrawEllipse(GetGlowBrush(cr, cg, cb, e * 0.32 * wave), null, new Point(nx, h - 2), rad, rad * 0.45);
+        }
     }
 
     private void EnsureCornerCache(double w, double h)
@@ -789,11 +1092,16 @@ public sealed class SnowCanvas : FrameworkElement
             if (_cornerCache != null) dc.DrawImage(_cornerCache, new Rect(0, 0, w, h));
         }
 
-        // 2. Taskbar snowdrift / lights / shimmer
+        // 2. Taskbar snowdrift / lights / shimmer + audio aurora + active window top snow
         if (_settings.ShowTaskbarDrift)
             DrawTaskbarAccent(dc, w, h, tSec);
+        DrawAudioAurora(dc, w, h, tSec);
+        if (_settings.WindowTopDrift)
+            DrawWindowTopDrift(dc);
 
-        // 3. 60 FPS particles
+        double audioGlow = _settings.AudioReactive ? 1.0 + AudioReactiveService.Energy * 0.55 : 1.0;
+
+        // 3. 60 FPS particles (zero-GC frozen brushes/pens/palettes)
         for (int i = 0; i < _particles.Length; i++)
         {
             ref readonly var p = ref _particles[i];
@@ -806,24 +1114,18 @@ public sealed class SnowCanvas : FrameworkElement
             {
                 double dx = p.Vx * 0.032;
                 double dy = p.Vy * 0.032;
-                var pen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(a * 210), 174, 220, 255)), 1.15)
-                {
-                    StartLineCap = PenLineCap.Round,
-                    EndLineCap = PenLineCap.Round,
-                };
+                var pen = GetPen(174, 220, 255, (byte)(a * 210), 1.2);
                 dc.DrawLine(pen, new Point(p.X, p.Y), new Point(p.X - dx, p.Y - dy));
             }
             else if (_activeTheme == "starry")
             {
                 double tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.Sin(tSec * (1.8 + p.Variant * 0.5) + p.Phase * 2));
-                (byte R, byte G, byte B)[] pal = [(232, 240, 255), (196, 214, 255), (254, 244, 186), (178, 198, 255), (255, 255, 255)];
-                var c = pal[p.Variant];
-                double rad = p.R * (0.9 + tw * 0.65);
-                dc.DrawEllipse(GetGlowBrush(c.R, c.G, c.B, a * tw), null, new Point(p.X, p.Y), rad, rad);
+                var c = StarryPalette[p.Variant];
+                double rad = p.R * (0.9 + tw * 0.65) * Math.Min(1.35, audioGlow);
+                dc.DrawEllipse(GetGlowBrush(c.R, c.G, c.B, Math.Min(1.0, a * tw * audioGlow)), null, new Point(p.X, p.Y), rad, rad);
             }
             else if (_activeTheme == "winter")
             {
-                // Foreground flakes render as delicate rotating 6-point crystal snowflakes
                 if (p.R >= 4.4 && p.Variant <= 1)
                 {
                     DrawCrystalFlake(dc, p.X, p.Y, p.R * 1.25, p.Rot, a * 0.95);
@@ -832,30 +1134,26 @@ public sealed class SnowCanvas : FrameworkElement
                 {
                     double twinkle = 0.84 + 0.16 * Math.Sin(tSec * 2.4 + p.Phase * 2.0);
                     double rad = p.R * 1.55;
-                    // Soft cool glacial blue halo + crisp bright snow core so flakes show clearly on BOTH light and dark backgrounds
                     dc.DrawEllipse(GetGlowBrush(128, 192, 248, a * twinkle * 0.85), null, new Point(p.X, p.Y), rad, rad);
                     dc.DrawEllipse(GetGlowBrush(244, 250, 255, a * twinkle), null, new Point(p.X, p.Y), rad * 0.55, rad * 0.55);
                 }
             }
             else if (_activeTheme == "christmas")
             {
-                (byte R, byte G, byte B)[] pal = [(226, 240, 255), (226, 240, 255), (253, 224, 130), (248, 113, 113), (110, 231, 183)];
-                var c = pal[p.Variant];
+                var c = ChristmasPalette[p.Variant];
                 double rad = p.R * 1.45;
                 dc.DrawEllipse(GetGlowBrush(c.R, c.G, c.B, a), null, new Point(p.X, p.Y), rad, rad);
             }
             else if (_activeTheme == "summer")
             {
                 double pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.Sin(tSec * 2.4 + p.Phase * 2));
-                (byte R, byte G, byte B)[] pal = [(217, 249, 157), (190, 242, 100), (254, 240, 138), (134, 239, 172), (253, 224, 71)];
-                var c = pal[p.Variant];
-                double rad = p.R * (1.1 + pulse * 0.55);
-                dc.DrawEllipse(GetGlowBrush(c.R, c.G, c.B, a * pulse), null, new Point(p.X, p.Y), rad, rad);
+                var c = SummerPalette[p.Variant];
+                double rad = p.R * (1.1 + pulse * 0.55) * Math.Min(1.4, audioGlow);
+                dc.DrawEllipse(GetGlowBrush(c.R, c.G, c.B, Math.Min(1.0, a * pulse * audioGlow)), null, new Point(p.X, p.Y), rad, rad);
             }
             else if (_activeTheme == "lunar")
             {
-                (byte R, byte G, byte B)[] pal = [(253, 224, 71), (251, 191, 36), (248, 113, 113), (254, 240, 138), (251, 146, 60)];
-                var c = pal[p.Variant];
+                var c = LunarPalette[p.Variant];
                 double rad = p.R * 1.45;
                 dc.DrawEllipse(GetGlowBrush(c.R, c.G, c.B, a), null, new Point(p.X, p.Y), rad, rad);
             }
@@ -867,24 +1165,36 @@ public sealed class SnowCanvas : FrameworkElement
                 }
                 else
                 {
-                    (byte R, byte G, byte B)[] pal = [(251, 146, 60), (192, 132, 252), (245, 158, 11), (167, 139, 250), (253, 186, 116)];
-                    var c = pal[p.Variant];
+                    var c = HalloweenPalette[p.Variant];
                     double rad = p.R * 1.45;
                     dc.DrawEllipse(GetGlowBrush(c.R, c.G, c.B, a), null, new Point(p.X, p.Y), rad, rad);
                 }
             }
             else if (_activeTheme == "sakura")
             {
-                (byte R, byte G, byte B)[] pal = [(255, 205, 228), (249, 168, 212), (255, 228, 240), (244, 143, 177), (252, 188, 216)];
-                var c = pal[p.Variant];
-                DrawPetal(dc, p.X, p.Y, p.R, p.Rot, tSec * 1.6 + p.Phase, Color.FromArgb((byte)(a * 255), c.R, c.G, c.B));
+                var c = SakuraPalette[p.Variant];
+                DrawPetal(dc, p.X, p.Y, p.R, p.Rot, tSec * 1.6 + p.Phase, c.R, c.G, c.B, (byte)(a * 255));
             }
             else if (_activeTheme == "autumn")
             {
-                (byte R, byte G, byte B)[] pal = [(251, 146, 60), (245, 158, 11), (239, 68, 68), (253, 186, 116), (234, 88, 12)];
-                var c = pal[p.Variant];
-                DrawPetal(dc, p.X, p.Y, p.R * 1.05, p.Rot, tSec * 1.4 + p.Phase, Color.FromArgb((byte)(a * 255), c.R, c.G, c.B));
+                var c = AutumnPalette[p.Variant];
+                DrawPetal(dc, p.X, p.Y, p.R * 1.05, p.Rot, tSec * 1.4 + p.Phase, c.R, c.G, c.B, (byte)(a * 255));
             }
+        }
+
+        // 4. Click ripples & scattered snow / click burst sparks
+        var (rcr, rcg, rcb) = ThemeAccentRgb();
+        for (int i = 0; i < _clickRipples.Count; i++)
+        {
+            var r = _clickRipples[i];
+            double fade = Math.Clamp(r.Life / r.MaxLife, 0, 1);
+            dc.DrawEllipse(null, GetPen(rcr, rcg, rcb, (byte)(fade * 175), 1.4), new Point(r.X, r.Y), r.Radius, r.Radius);
+        }
+        for (int i = 0; i < _sparks.Count; i++)
+        {
+            var sp = _sparks[i];
+            double fade = Math.Clamp(sp.Life / sp.MaxLife, 0, 1);
+            dc.DrawEllipse(GetGlowBrush(sp.Cr, sp.Cg, sp.Cb, fade * 0.9), null, new Point(sp.X, sp.Y), sp.R * 1.5, sp.R * 1.5);
         }
 
         // Shooting star streak in starry theme
@@ -912,19 +1222,11 @@ public sealed class SnowCanvas : FrameworkElement
         return true;
     }
 
-    private static void DrawCrystalFlake(DrawingContext dc, double x, double y, double r, double rot, double alpha)
+    private void DrawCrystalFlake(DrawingContext dc, double x, double y, double r, double rot, double alpha)
     {
         byte a = (byte)Math.Clamp(alpha * 255, 0, 255);
-        var pen = new Pen(new SolidColorBrush(Color.FromArgb(a, 232, 245, 255)), Math.Max(0.85, r * 0.14))
-        {
-            StartLineCap = PenLineCap.Round,
-            EndLineCap = PenLineCap.Round,
-        };
-        var subPen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(a * 0.78), 210, 236, 255)), Math.Max(0.65, r * 0.10))
-        {
-            StartLineCap = PenLineCap.Round,
-            EndLineCap = PenLineCap.Round,
-        };
+        var pen = GetPen(232, 245, 255, a, Math.Max(0.85, r * 0.14));
+        var subPen = GetPen(210, 236, 255, (byte)(a * 0.78), Math.Max(0.65, r * 0.10));
         for (int k = 0; k < 6; k++)
         {
             double angle = rot + k * Math.PI / 3.0;
@@ -941,19 +1243,19 @@ public sealed class SnowCanvas : FrameworkElement
         }
     }
 
-    private static void DrawPetal(DrawingContext dc, double x, double y, double r, double rot, double tumble, Color col)
+    private void DrawPetal(DrawingContext dc, double x, double y, double r, double rot, double tumble, byte cr, byte cg, byte cb, byte a)
     {
         double sy = 0.5 + 0.5 * Math.Abs(Math.Cos(tumble));
         dc.PushTransform(new TranslateTransform(x, y));
         dc.PushTransform(new RotateTransform(rot * 180.0 / Math.PI));
         dc.PushTransform(new ScaleTransform(1.0, sy));
-        dc.DrawEllipse(new SolidColorBrush(col), null, new Point(0, 0), r * 0.65, r);
+        dc.DrawEllipse(GetSolidBrush(cr, cg, cb, a), null, new Point(0, 0), r * 0.65, r);
         dc.Pop();
         dc.Pop();
         dc.Pop();
     }
 
-    private static void DrawBat(DrawingContext dc, double x, double y, double r, double flap, double alpha)
+    private void DrawBat(DrawingContext dc, double x, double y, double r, double flap, double alpha)
     {
         double wingY = Math.Sin(flap) * r * 0.45;
         var geo = new StreamGeometry();
@@ -965,7 +1267,8 @@ public sealed class SnowCanvas : FrameworkElement
             gc.QuadraticBezierTo(new Point(x + r * 0.45, y + r * 0.25), new Point(x + r, y + wingY), true, false);
             gc.QuadraticBezierTo(new Point(x + r * 0.6, y - r * 0.5 + wingY), new Point(x, y), true, false);
         }
-        dc.DrawGeometry(new SolidColorBrush(Color.FromArgb((byte)(alpha * 175), 216, 180, 254)), null, geo);
+        geo.Freeze();
+        dc.DrawGeometry(GetSolidBrush(216, 180, 254, (byte)(alpha * 175)), null, geo);
     }
 }
 

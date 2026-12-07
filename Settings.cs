@@ -6,15 +6,25 @@ namespace WinSeasonFX;
 
 public sealed class SnowSettings
 {
+    public const string AppVersion = "3.0.0";
+
     public bool Enabled { get; set; } = true;
     /// <summary>"auto", "weather", or a specific theme id.</summary>
     public string Theme { get; set; } = "auto";
     public bool Topmost { get; set; } = true;
     public bool MultiMonitor { get; set; } = true;
+    /// <summary>"all", "primary", or "secondary".</summary>
+    public string MonitorMode { get; set; } = "all";
     public bool AutoPauseFullscreen { get; set; } = true;
     public bool BatterySaverMode { get; set; } = true;
     public bool ShowCorners { get; set; } = true;
     public bool ShowTaskbarDrift { get; set; } = true;
+    public bool WindowTopDrift { get; set; } = true;
+    public bool DayNightAuto { get; set; } = true;
+    public bool AudioReactive { get; set; } = true;
+    public bool AnimatedCursors { get; set; } = true;
+    /// <summary>"burst", "ripple", or "off".</summary>
+    public string ClickEffect { get; set; } = "burst";
     public bool CustomCursor { get; set; } = true;
     /// <summary>"watermelon", "crystal", "theme", specific theme id, "custom", or "off".</summary>
     public string CursorStyle { get; set; } = "watermelon";
@@ -81,7 +91,7 @@ public static class ThemeResolver
         return "❄️ 冬季飘雪";
     }
 
-    public static string ResolveAuto(DateTime date)
+    public static string ResolveAuto(DateTime date, bool dayNightAuto = false)
     {
         try
         {
@@ -102,6 +112,9 @@ public static class ThemeResolver
         if ((date.Month == 10 && date.Day >= 24) || (date.Month == 11 && date.Day <= 2))
             return "halloween";
 
+        if (dayNightAuto && (date.Hour >= 19 || date.Hour < 6))
+            return date.Month is >= 6 and <= 8 ? "summer" : "starry";
+
         return date.Month switch
         {
             >= 3 and <= 5 => "sakura",
@@ -111,14 +124,14 @@ public static class ThemeResolver
         };
     }
 
-    public static string ResolveEffective(string configured, DateTime date, string? weatherTheme = null)
+    public static string ResolveEffective(string configured, DateTime date, string? weatherTheme = null, bool dayNightAuto = false)
     {
         if (configured == "weather")
-            return !string.IsNullOrEmpty(weatherTheme) ? weatherTheme : ResolveAuto(date);
+            return !string.IsNullOrEmpty(weatherTheme) ? weatherTheme : ResolveAuto(date, dayNightAuto);
         if (configured == "auto")
-            return ResolveAuto(date);
+            return ResolveAuto(date, dayNightAuto);
         foreach (var t in AllThemes)
             if (t.Id == configured) return t.Id;
-        return ResolveAuto(date);
+        return ResolveAuto(date, dayNightAuto);
     }
 }

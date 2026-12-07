@@ -160,7 +160,7 @@ public static class ThemeCursorManager
             Color.FromArgb(180, 130, 178, 248), "diamond"),
     };
 
-    public static void Apply(string theme, bool enabled, string cursorStyle = "watermelon", double scale = 1.0, string customFolder = "")
+    public static void Apply(string theme, bool enabled, string cursorStyle = "watermelon", double scale = 1.0, string customFolder = "", bool animated = true)
     {
         if (!enabled || cursorStyle == "off")
         {
@@ -170,7 +170,7 @@ public static class ThemeCursorManager
 
         scale = Math.Clamp(scale, 0.85, 1.75);
         string resolvedKey = cursorStyle == "theme" ? theme : cursorStyle;
-        string cacheKey = $"{resolvedKey}|{scale:0.00}|{customFolder}";
+        string cacheKey = $"{resolvedKey}|{scale:0.00}|{customFolder}|{animated}";
         if (_isApplied && _appliedKey == cacheKey) return;
 
         // Custom external .cur / .ani folder pack
@@ -189,25 +189,56 @@ public static class ThemeCursorManager
 
         if (resolvedKey == "watermelon")
         {
-            var wmAccent = StyleFor("christmas");
-            ApplyCursorBitmap(RenderWatermelonArrow(size), (int)(size * 0.14), (int)(size * 0.12), OCR_NORMAL);
-            ApplyCursorBitmap(RenderWatermelonHover(size), (int)(size * 0.14), (int)(size * 0.12), OCR_HAND);
+            int hx = (int)(size * 0.14), hy = (int)(size * 0.12);
+            ApplyCursorBitmap(RenderWatermelonArrow(size), hx, hy, OCR_NORMAL);
+            if (animated)
+            {
+                ApplyAnimatedCursor($"wm_hover_{size}", 8,
+                    f => RenderWatermelonHover(size, 0.72f + 0.36f * MathF.Sin(f * MathF.PI * 2f / 8f)),
+                    hx, hy, OCR_HAND, jiffies: 6);
+                ApplyAnimatedCursor($"wm_wait_{size}", 12,
+                    f => RenderWaitCursor(size, Color.FromArgb(255, 255, 92, 118), Color.FromArgb(255, 34, 197, 94), Color.FromArgb(235, 20, 83, 45), f * 30f),
+                    size / 2, size / 2, OCR_WAIT, jiffies: 4);
+                ApplyAnimatedCursor($"wm_app_{size}", 12,
+                    f => RenderAppStarting(RenderWatermelonArrow(size), size, Color.FromArgb(255, 34, 197, 94), f * 30f),
+                    hx, hy, OCR_APPSTARTING, jiffies: 4);
+            }
+            else
+            {
+                ApplyCursorBitmap(RenderWatermelonHover(size), hx, hy, OCR_HAND);
+                ApplyCursorBitmap(RenderWaitCursor(size, Color.FromArgb(255, 255, 92, 118), Color.FromArgb(255, 34, 197, 94), Color.FromArgb(235, 20, 83, 45)), size / 2, size / 2, OCR_WAIT);
+                ApplyCursorBitmap(RenderAppStarting(RenderWatermelonArrow(size), size, Color.FromArgb(255, 34, 197, 94)), hx, hy, OCR_APPSTARTING);
+            }
             ApplyCursorBitmap(RenderWatermelonIBeam(size), size / 2, size / 2, OCR_IBEAM);
-            ApplyCursorBitmap(RenderWaitCursor(size, Color.FromArgb(255, 255, 92, 118), Color.FromArgb(255, 34, 197, 94), Color.FromArgb(235, 20, 83, 45)), size / 2, size / 2, OCR_WAIT);
-            ApplyCursorBitmap(RenderAppStarting(RenderWatermelonArrow(size), size, Color.FromArgb(255, 34, 197, 94)), (int)(size * 0.14), (int)(size * 0.12), OCR_APPSTARTING);
             ApplyCursorBitmap(RenderCrossCursor(size, Color.FromArgb(255, 255, 92, 118), Color.FromArgb(230, 20, 83, 45)), size / 2, size / 2, OCR_CROSS);
             ApplyCursorBitmap(RenderNoCursor(size, Color.FromArgb(255, 225, 29, 72), Color.FromArgb(230, 20, 83, 45)), size / 2, size / 2, OCR_NO);
             ApplyResizeCursors(size, Color.FromArgb(255, 255, 107, 129), Color.FromArgb(255, 34, 197, 94), Color.FromArgb(230, 20, 83, 45));
-            _ = wmAccent;
         }
         else
         {
             var st = StyleFor(resolvedKey);
-            ApplyCursorBitmap(RenderFacetedArrow(size, st), (int)(size * 0.12), (int)(size * 0.08), OCR_NORMAL);
-            ApplyCursorBitmap(RenderFacetedHover(size, st), (int)(size * 0.14), (int)(size * 0.10), OCR_HAND);
+            int hx = (int)(size * 0.12), hy = (int)(size * 0.08);
+            int hhx = (int)(size * 0.14), hhy = (int)(size * 0.10);
+            ApplyCursorBitmap(RenderFacetedArrow(size, st), hx, hy, OCR_NORMAL);
+            if (animated)
+            {
+                ApplyAnimatedCursor($"{resolvedKey}_hover_{size}", 8,
+                    f => RenderFacetedHover(size, st, 0.72f + 0.36f * MathF.Sin(f * MathF.PI * 2f / 8f)),
+                    hhx, hhy, OCR_HAND, jiffies: 6);
+                ApplyAnimatedCursor($"{resolvedKey}_wait_{size}", 12,
+                    f => RenderWaitCursor(size, st.Stop1, st.Stop3, st.Bezel, f * 30f),
+                    size / 2, size / 2, OCR_WAIT, jiffies: 4);
+                ApplyAnimatedCursor($"{resolvedKey}_app_{size}", 12,
+                    f => RenderAppStarting(RenderFacetedArrow(size, st), size, st.Stop1, f * 30f),
+                    hx, hy, OCR_APPSTARTING, jiffies: 4);
+            }
+            else
+            {
+                ApplyCursorBitmap(RenderFacetedHover(size, st), hhx, hhy, OCR_HAND);
+                ApplyCursorBitmap(RenderWaitCursor(size, st.Stop1, st.Stop3, st.Bezel), size / 2, size / 2, OCR_WAIT);
+                ApplyCursorBitmap(RenderAppStarting(RenderFacetedArrow(size, st), size, st.Stop1), hx, hy, OCR_APPSTARTING);
+            }
             ApplyCursorBitmap(RenderFacetedIBeam(size, st), size / 2, size / 2, OCR_IBEAM);
-            ApplyCursorBitmap(RenderWaitCursor(size, st.Stop1, st.Stop3, st.Bezel), size / 2, size / 2, OCR_WAIT);
-            ApplyCursorBitmap(RenderAppStarting(RenderFacetedArrow(size, st), size, st.Stop1), (int)(size * 0.12), (int)(size * 0.08), OCR_APPSTARTING);
             ApplyCursorBitmap(RenderCrossCursor(size, st.Stop1, st.Bezel), size / 2, size / 2, OCR_CROSS);
             ApplyCursorBitmap(RenderNoCursor(size, Color.FromArgb(245, 240, 82, 82), st.Bezel), size / 2, size / 2, OCR_NO);
             ApplyResizeCursors(size, st.Stop0, st.Stop2, st.Bezel);
@@ -330,9 +361,41 @@ public static class ThemeCursorManager
         }
     }
 
+    private static void ApplyAnimatedCursor(string cacheName, int frameCount, Func<int, Bitmap> frameFactory, int hotX, int hotY, uint ocrId, uint jiffies = 4)
+    {
+        try
+        {
+            string cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinSeasonFX", "ani_cache");
+            string path = Path.Combine(cacheDir, $"{cacheName}_v3.ani");
+            if (!File.Exists(path))
+            {
+                var frames = new List<Bitmap>(frameCount);
+                try
+                {
+                    for (int i = 0; i < frameCount; i++) frames.Add(frameFactory(i));
+                    AniCursorEncoder.SaveAniFile(path, frames, hotX, hotY, jiffies);
+                }
+                finally
+                {
+                    foreach (var f in frames) f.Dispose();
+                }
+            }
+
+            IntPtr hcur = LoadCursorFromFile(path);
+            if (hcur != IntPtr.Zero && SetSystemCursor(hcur, ocrId))
+                return;
+        }
+        catch (Exception ex)
+        {
+            App.LogDiag($"ApplyAnimatedCursor({cacheName}) fallback: {ex.Message}");
+        }
+
+        ApplyCursorBitmap(frameFactory(0), hotX, hotY, ocrId);
+    }
+
     // ── Secondary Cursor States (Wait, AppStarting, Cross, No, Resize) ──────
 
-    private static Bitmap RenderWaitCursor(int size, Color c1, Color c2, Color bezel)
+    private static Bitmap RenderWaitCursor(int size, Color c1, Color c2, Color bezel, float angleDeg = -60f)
     {
         var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
@@ -347,14 +410,17 @@ public static class ThemeCursorManager
 
         using var grad = new LinearGradientBrush(new PointF(cx - rad, cy - rad), new PointF(cx + rad, cy + rad), c1, c2);
         using var innerRing = new Pen(grad, 2.4f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        g.DrawArc(innerRing, cx - rad, cy - rad, rad * 2, rad * 2, -60, 260);
+        g.DrawArc(innerRing, cx - rad, cy - rad, rad * 2, rad * 2, angleDeg, 260);
 
+        double headRad = (angleDeg + 260f) * Math.PI / 180.0;
+        float dx = cx + (float)(Math.Cos(headRad) * rad);
+        float dy = cy + (float)(Math.Sin(headRad) * rad);
         using var dotBrush = new SolidBrush(Color.FromArgb(245, 255, 255, 255));
-        g.FillEllipse(dotBrush, cx - 2.0f * s, cy - rad - 2.0f * s, 4.0f * s, 4.0f * s);
+        g.FillEllipse(dotBrush, dx - 2.0f * s, dy - 2.0f * s, 4.0f * s, 4.0f * s);
         return bmp;
     }
 
-    private static Bitmap RenderAppStarting(Bitmap baseArrow, int size, Color ringColor)
+    private static Bitmap RenderAppStarting(Bitmap baseArrow, int size, Color ringColor, float angleDeg = -45f)
     {
         using var g = Graphics.FromImage(baseArrow);
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -363,7 +429,7 @@ public static class ThemeCursorManager
         using var bg = new SolidBrush(Color.FromArgb(180, 20, 28, 48));
         g.FillEllipse(bg, cx - r - 1f * s, cy - r - 1f * s, (r + 1f * s) * 2, (r + 1f * s) * 2);
         using var pen = new Pen(ringColor, 1.8f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        g.DrawArc(pen, cx - r, cy - r, r * 2, r * 2, -45, 250);
+        g.DrawArc(pen, cx - r, cy - r, r * 2, r * 2, angleDeg, 250);
         return baseArrow;
     }
 
@@ -594,7 +660,7 @@ public static class ThemeCursorManager
         }
     }
 
-    private static Bitmap RenderFacetedHover(int size, CrystalStyle st)
+    private static Bitmap RenderFacetedHover(int size, CrystalStyle st, float pulse = 1.0f)
     {
         var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
@@ -610,8 +676,10 @@ public static class ThemeCursorManager
         PointF center = new(12.8f * s, 12.6f * s);
         PointF[] diamond = [tip, leftMid, basePt, rightMid];
 
-        using (var ringPen = new Pen(Color.FromArgb(145, st.Stop1), 1.2f * s))
-            g.DrawEllipse(ringPen, tip.X - 3.6f * s, tip.Y - 3.6f * s, 7.2f * s, 7.2f * s);
+        float ringR = (3.2f + 1.0f * pulse) * s;
+        int ringAlpha = Math.Clamp((int)(105 + 85 * pulse), 40, 230);
+        using (var ringPen = new Pen(Color.FromArgb(ringAlpha, st.Stop1), 1.2f * s))
+            g.DrawEllipse(ringPen, tip.X - ringR, tip.Y - ringR, ringR * 2f, ringR * 2f);
 
         using (var shadow = new GraphicsPath())
         {
@@ -760,7 +828,7 @@ public static class ThemeCursorManager
         return bmp;
     }
 
-    private static Bitmap RenderWatermelonHover(int size)
+    private static Bitmap RenderWatermelonHover(int size, float pulse = 1.0f)
     {
         var bmp = RenderWatermelonArrow(size);
         using var g = Graphics.FromImage(bmp);
@@ -777,12 +845,14 @@ public static class ThemeCursorManager
 
         g.CompositingMode = CompositingMode.SourceOver;
         float sx = 22.8f * s, sy = 7.4f * s;
+        float sr = (3.4f + 1.1f * pulse) * s;
+        float inner = sr * 0.275f;
         PointF[] star =
         [
-            new(sx, sy - 4.0f * s), new(sx + 1.1f * s, sy - 1.1f * s),
-            new(sx + 4.0f * s, sy), new(sx + 1.1f * s, sy + 1.1f * s),
-            new(sx, sy + 4.0f * s), new(sx - 1.1f * s, sy + 1.1f * s),
-            new(sx - 4.0f * s, sy), new(sx - 1.1f * s, sy - 1.1f * s),
+            new(sx, sy - sr), new(sx + inner, sy - inner),
+            new(sx + sr, sy), new(sx + inner, sy + inner),
+            new(sx, sy + sr), new(sx - inner, sy + inner),
+            new(sx - sr, sy), new(sx - inner, sy - inner),
         ];
         using var sb = new SolidBrush(Color.FromArgb(255, 255, 232, 118));
         using var sp = new Pen(Color.FromArgb(220, 225, 29, 72), 0.9f * s) { LineJoin = LineJoin.Round };

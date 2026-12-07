@@ -38,7 +38,7 @@ public partial class App : System.Windows.Application
         };
 
         _settings = SnowSettings.Load();
-        LogDiag($"Startup v2.0: Enabled={_settings.Enabled}, Theme={_settings.Theme}, Cursor={_settings.CursorStyle} ({_settings.CursorScale}x), MultiMonitor={_settings.MultiMonitor}");
+        LogDiag($"Startup v{SnowSettings.AppVersion}: Enabled={_settings.Enabled}, Theme={_settings.Theme}, Cursor={_settings.CursorStyle} ({_settings.CursorScale}x, ani={_settings.AnimatedCursors}), Monitor={_settings.MonitorMode}");
         AppDomain.CurrentDomain.ProcessExit += (_, _) => ThemeCursorManager.Restore();
 
         RebuildOverlays();
@@ -83,14 +83,22 @@ public partial class App : System.Windows.Application
         Dispatcher.Invoke(RebuildOverlays);
     }
 
+    private string _appliedMonitorMode = "";
+
     private void RebuildOverlays()
     {
         foreach (var ov in _overlays) ov.Close();
         _overlays.Clear();
 
-        var screens = _settings.MultiMonitor
-            ? Forms.Screen.AllScreens
-            : [Forms.Screen.PrimaryScreen ?? Forms.Screen.AllScreens[0]];
+        var all = Forms.Screen.AllScreens;
+        var primary = Forms.Screen.PrimaryScreen ?? all[0];
+        Forms.Screen[] screens = _settings.MonitorMode switch
+        {
+            "primary" => [primary],
+            "secondary" => all.Where(s => !s.Primary).ToArray() is { Length: > 0 } sec ? sec : [primary],
+            _ => all,
+        };
+        _appliedMonitorMode = _settings.MonitorMode;
 
         foreach (var screen in screens)
         {
@@ -141,7 +149,7 @@ public partial class App : System.Windows.Application
     private Forms.ContextMenuStrip BuildMenu()
     {
         var menu = new Forms.ContextMenuStrip();
-        string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme);
+        string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme, _settings.DayNightAuto);
 
         var openSettings = new Forms.ToolStripMenuItem("⚙️ 打开可视化设置中心...");
         openSettings.Font = new Font(openSettings.Font, System.Drawing.FontStyle.Bold);
@@ -220,6 +228,22 @@ public partial class App : System.Windows.Application
         startupItem.Click += (_, _) => { SetAutoStart(!IsAutoStartEnabled()); RebuildMenu(); };
         menu.Items.Add(startupItem);
 
+        var updateItem = new Forms.ToolStripMenuItem($"🔍 检查更新 (v{SnowSettings.AppVersion})");
+        updateItem.Click += async (_, _) =>
+        {
+            var info = await UpdateCheckService.CheckAsync();
+            if (info.HasUpdate)
+            {
+                if (System.Windows.MessageBox.Show($"{info.Message}\n\n是否前往 GitHub Releases 下载？", "WinSeasonFX 更新", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                    UpdateCheckService.OpenUrl(info.ReleaseUrl);
+            }
+            else
+            {
+                _tray.ShowBalloonTip(3000, "WinSeasonFX", info.Message, Forms.ToolTipIcon.Info);
+            }
+        };
+        menu.Items.Add(updateItem);
+
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         var exitItem = new Forms.ToolStripMenuItem("退出");
@@ -246,15 +270,14 @@ public partial class App : System.Windows.Application
 
     private void SyncCursorSkin()
     {
-        string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme);
-        ThemeCursorManager.Apply(effective, _settings.CustomCursor, _settings.CursorStyle, _settings.CursorScale, _settings.CustomCursorFolder);
+        string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme, _settings.DayNightAuto);
+        ThemeCursorManager.Apply(effective, _settings.CustomCursor, _settings.CursorStyle, _settings.CursorScale, _settings.CustomCursorFolder, _settings.AnimatedCursors);
     }
 
     private void ApplyAndSave()
     {
         _settings.Save();
-        int desiredCount = _settings.MultiMonitor ? Forms.Screen.AllScreens.Length : 1;
-        if (_overlays.Count != desiredCount) RebuildOverlays();
+        if (_appliedMonitorMode != _settings.MonitorMode) RebuildOverlays();
         else foreach (var ov in _overlays) ov.ApplyLayerMode();
         SyncCursorSkin();
         RebuildMenu();

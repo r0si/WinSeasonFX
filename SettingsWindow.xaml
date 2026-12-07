@@ -50,16 +50,17 @@
                     <WrapPanel x:Name="CursorGallery" Margin="0,0,0,10"/>
                     <DockPanel Margin="0,4,0,0">
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                            <TextBlock Text="光标倍率：" VerticalAlignment="Center" Foreground="#B8C7DC" Margin="0,0,8,0"/>
-                            <ComboBox x:Name="CmbCursorScale" Width="96" SelectionChanged="OnCursorScaleChanged">
+                            <TextBlock Text="光标倍率：" VerticalAlignment="Center" Foreground="#B8C7DC" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="CmbCursorScale" Width="92" SelectionChanged="OnCursorScaleChanged">
                                 <ComboBoxItem Content="1.0x 标准" Tag="1.0"/>
                                 <ComboBoxItem Content="1.25x 偏大" Tag="1.25"/>
                                 <ComboBoxItem Content="1.5x 大号" Tag="1.5"/>
                             </ComboBox>
+                            <CheckBox x:Name="ChkAnimatedCursors" Content="✨ 动态 .ani 指针" Margin="14,0,0,0" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button x:Name="BtnImportCursor" Content="📂 导入 .cur/.ani 文件夹" Padding="10,5" Margin="0,0,8,0" Background="#25344E" Foreground="#E8F2FF" BorderBrush="#3B5075" Click="OnImportCursorPack"/>
-                            <Button x:Name="BtnResetCursor" Content="恢复 Windows 默认光标" Padding="10,5" Background="#2A2635" Foreground="#F2DCDC" BorderBrush="#524058" Click="OnDisableCursor"/>
+                            <Button x:Name="BtnImportCursor" Content="📂 导入 .cur/.ani" Padding="9,5" Margin="0,0,8,0" Background="#25344E" Foreground="#E8F2FF" BorderBrush="#3B5075" Click="OnImportCursorPack"/>
+                            <Button x:Name="BtnResetCursor" Content="恢复默认光标" Padding="9,5" Background="#2A2635" Foreground="#F2DCDC" BorderBrush="#524058" Click="OnDisableCursor"/>
                         </StackPanel>
                     </DockPanel>
                     <TextBlock x:Name="TxtCustomCursorPath" FontSize="11.5" Foreground="#8EA4C4" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
@@ -115,17 +116,43 @@
                         <TextBlock x:Name="LblOpacity" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#8CC4FF"/>
                     </Grid>
 
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <TextBlock Text="覆盖显示器：" VerticalAlignment="Center" Foreground="#B8C7DC" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="CmbMonitorMode" Width="136" Margin="0,0,18,0" SelectionChanged="OnComboOptionChanged">
+                            <ComboBoxItem Content="全部显示器" Tag="all"/>
+                            <ComboBoxItem Content="仅主显示器" Tag="primary"/>
+                            <ComboBoxItem Content="仅副显示器" Tag="secondary"/>
+                        </ComboBox>
+                        <TextBlock Text="鼠标点击特效：" VerticalAlignment="Center" Foreground="#B8C7DC" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="CmbClickEffect" Width="136" SelectionChanged="OnComboOptionChanged">
+                            <ComboBoxItem Content="✨ 粒子绽放 + 涟漪" Tag="burst"/>
+                            <ComboBoxItem Content="💧 仅轻柔涟漪" Tag="ripple"/>
+                            <ComboBoxItem Content="关闭点击特效" Tag="off"/>
+                        </ComboBox>
+                    </StackPanel>
+
                     <WrapPanel>
                         <CheckBox x:Name="ChkTopmost" Content="全屏穿透置顶（取消则仅桌面底层）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
-                        <CheckBox x:Name="ChkMultiMonitor" Content="多显示器同步覆盖" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
-                        <CheckBox x:Name="ChkAutoPause" Content="全屏游戏/视频自动暂停" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
-                        <CheckBox x:Name="ChkBattery" Content="电池省电模式降帧" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkWindowTopDrift" Content="🪟 活动窗口顶边积雪" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkAudioReactive" Content="🎵 系统音频律动极光" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkDayNightAuto" Content="🌙 自动昼夜切换（夜晚星空）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkAutoPause" Content="🎮 全屏游戏/视频自动暂停" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkBattery" Content="🔋 电池省电模式降帧" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkCorners" Content="屏幕四角冰霜/节日装饰" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkDrift" Content="任务栏顶边积雪/彩灯/涟漪" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkAutoStart" Content="Windows 开机自动启动" Checked="OnAutoStartChanged" Unchecked="OnAutoStartChanged"/>
                     </WrapPanel>
                 </StackPanel>
             </Border>
+
+            <!-- Footer / Version & Update Check -->
+            <DockPanel Margin="2,14,2,0">
+                <TextBlock x:Name="TxtVersionFooter" Text="WinSeasonFX v3.0.0 · 轻量原生 Windows 桌面特效" VerticalAlignment="Center" FontSize="12" Foreground="#7E95B5" DockPanel.Dock="Left"/>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtUpdateStatus" VerticalAlignment="Center" FontSize="12" Foreground="#88C0F5" Margin="0,0,10,0"/>
+                    <Button x:Name="BtnCheckUpdate" Content="🔍 检查更新" Padding="10,4" Background="#25344E" Foreground="#E8F2FF" BorderBrush="#3B5075" Click="OnCheckUpdate"/>
+                </StackPanel>
+            </DockPanel>
         </StackPanel>
     </ScrollViewer>
 </Window>

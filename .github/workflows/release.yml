@@ -1,0 +1,45 @@
+name: Build and Release WinSeasonFX
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Publish Lite (framework-dependent single-file)
+        run: |
+          dotnet publish WinSeasonFX.csproj -c Release -r win-x64 --self-contained false `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -o .\artifacts\lite
+          Copy-Item .\artifacts\lite\WinSeasonFX.exe .\artifacts\WinSeasonFX-win-x64-lite.exe
+
+      - name: Publish Standalone (self-contained single-file, no .NET runtime required)
+        run: |
+          dotnet publish WinSeasonFX.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -o .\artifacts\standalone
+          Copy-Item .\artifacts\standalone\WinSeasonFX.exe .\artifacts\WinSeasonFX-win-x64-standalone.exe
+
+      - name: Upload Release Assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/WinSeasonFX-win-x64-lite.exe
+            artifacts/WinSeasonFX-win-x64-standalone.exe
+          generate_release_notes: true

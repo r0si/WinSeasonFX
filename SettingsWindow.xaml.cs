@@ -159,12 +159,19 @@ public partial class SettingsWindow : Window
         _loading = true;
         ChkEnabled.IsChecked = _settings.Enabled;
         ChkTopmost.IsChecked = _settings.Topmost;
-        ChkMultiMonitor.IsChecked = _settings.MultiMonitor;
+        ChkWindowTopDrift.IsChecked = _settings.WindowTopDrift;
+        ChkAudioReactive.IsChecked = _settings.AudioReactive;
+        ChkDayNightAuto.IsChecked = _settings.DayNightAuto;
+        ChkAnimatedCursors.IsChecked = _settings.AnimatedCursors;
         ChkAutoPause.IsChecked = _settings.AutoPauseFullscreen;
         ChkBattery.IsChecked = _settings.BatterySaverMode;
         ChkCorners.IsChecked = _settings.ShowCorners;
         ChkDrift.IsChecked = _settings.ShowTaskbarDrift;
         ChkAutoStart.IsChecked = _getAutoStart();
+        TxtVersionFooter.Text = $"WinSeasonFX v{SnowSettings.AppVersion} · 轻量原生 Windows 桌面特效";
+
+        SelectComboByTag(CmbMonitorMode, _settings.MonitorMode);
+        SelectComboByTag(CmbClickEffect, _settings.ClickEffect);
 
         SldDensity.Value = Math.Clamp(_settings.Density, 20, 180);
         LblDensity.Text = $"{_settings.Density}";
@@ -199,17 +206,65 @@ public partial class SettingsWindow : Window
             TxtCustomCursorPath.Text = "提示：支持直接导入光标精灵等网站下载的 .cur / .ani 文件夹";
     }
 
+    private static void SelectComboByTag(System.Windows.Controls.ComboBox cmb, string tag)
+    {
+        foreach (ComboBoxItem item in cmb.Items)
+        {
+            if ((string)item.Tag == tag)
+            {
+                cmb.SelectedItem = item;
+                return;
+            }
+        }
+        if (cmb.Items.Count > 0) cmb.SelectedIndex = 0;
+    }
+
     private void OnSettingChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
         _settings.Enabled = ChkEnabled.IsChecked == true;
         _settings.Topmost = ChkTopmost.IsChecked == true;
-        _settings.MultiMonitor = ChkMultiMonitor.IsChecked == true;
+        _settings.WindowTopDrift = ChkWindowTopDrift.IsChecked == true;
+        _settings.AudioReactive = ChkAudioReactive.IsChecked == true;
+        _settings.DayNightAuto = ChkDayNightAuto.IsChecked == true;
+        _settings.AnimatedCursors = ChkAnimatedCursors.IsChecked == true;
         _settings.AutoPauseFullscreen = ChkAutoPause.IsChecked == true;
         _settings.BatterySaverMode = ChkBattery.IsChecked == true;
         _settings.ShowCorners = ChkCorners.IsChecked == true;
         _settings.ShowTaskbarDrift = ChkDrift.IsChecked == true;
         _onChanged();
+    }
+
+    private void OnComboOptionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        if (CmbMonitorMode.SelectedItem is ComboBoxItem mItem)
+        {
+            _settings.MonitorMode = (string)mItem.Tag;
+            _settings.MultiMonitor = _settings.MonitorMode != "primary";
+        }
+        if (CmbClickEffect.SelectedItem is ComboBoxItem cItem)
+            _settings.ClickEffect = (string)cItem.Tag;
+        _onChanged();
+    }
+
+    private async void OnCheckUpdate(object sender, RoutedEventArgs e)
+    {
+        BtnCheckUpdate.IsEnabled = false;
+        TxtUpdateStatus.Text = "正在检查 GitHub 最新版本…";
+        var info = await UpdateCheckService.CheckAsync();
+        TxtUpdateStatus.Text = info.Message;
+        BtnCheckUpdate.IsEnabled = true;
+        if (info.HasUpdate)
+        {
+            var res = System.Windows.MessageBox.Show(
+                $"{info.Message}\n\n是否立即打开浏览器前往 GitHub Releases 下载？",
+                "WinSeasonFX 发现新版本",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Information);
+            if (res == MessageBoxResult.Yes)
+                UpdateCheckService.OpenUrl(info.ReleaseUrl);
+        }
     }
 
     private void OnSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
