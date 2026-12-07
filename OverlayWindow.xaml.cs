@@ -2,6 +2,7 @@
 using System.Windows;
 using System.Windows.Interop;
 using Microsoft.Win32;
+using Forms = System.Windows.Forms;
 
 namespace WinSeasonFX;
 
@@ -28,6 +29,9 @@ public partial class OverlayWindow : Window
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr hwndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct WINDOWPOS
     {
@@ -41,11 +45,13 @@ public partial class OverlayWindow : Window
     }
 
     private readonly SnowSettings _settings;
+    private readonly Forms.Screen _screen;
     private IntPtr _hwnd;
 
-    public OverlayWindow(SnowSettings settings)
+    public OverlayWindow(SnowSettings settings, Forms.Screen screen)
     {
         _settings = settings;
+        _screen = screen;
         InitializeComponent();
         Canvas.BindSettings(settings);
         SyncBounds();
@@ -61,12 +67,12 @@ public partial class OverlayWindow : Window
 
         var source = HwndSource.FromHwnd(_hwnd);
         source?.AddHook(WndProc);
+        SyncBounds();
         ApplyLayerMode();
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        // When in desktop-bottom mode, keep the overlay pinned below normal windows
         if (msg == WM_WINDOWPOSCHANGING && !_settings.Topmost && lParam != IntPtr.Zero)
         {
             var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
@@ -79,6 +85,7 @@ public partial class OverlayWindow : Window
     public void ApplyLayerMode()
     {
         Topmost = _settings.Topmost;
+        Opacity = Math.Clamp(_settings.Opacity, 0.2, 1.0);
         if (_hwnd != IntPtr.Zero)
         {
             SetWindowPos(
@@ -93,12 +100,26 @@ public partial class OverlayWindow : Window
 
     public void SyncBounds()
     {
-        // Fit the primary work area so the bottom edge sits right along the top of the Windows taskbar
-        var work = SystemParameters.WorkArea;
-        Left = work.Left;
-        Top = work.Top;
-        Width = work.Width;
-        Height = work.Height;
+        var wa = _screen.WorkingArea;
+        double scale = 1.0;
+        if (_hwnd != IntPtr.Zero)
+        {
+            uint dpi = GetDpiForWindow(_hwnd);
+            if (dpi > 0) scale = dpi / 96.0;
+        }
+        else if (_screen.Primary)
+        {
+            var primary = SystemParameters.WorkArea;
+            Left = primary.Left;
+            Top = primary.Top;
+            Width = primary.Width;
+            Height = primary.Height;
+            return;
+        }
+        Left = wa.Left / scale;
+        Top = wa.Top / scale;
+        Width = wa.Width / scale;
+        Height = wa.Height / scale;
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
@@ -116,4 +137,3 @@ public partial class OverlayWindow : Window
         base.OnClosed(e);
     }
 }
-

@@ -23,13 +23,28 @@ public sealed class SnowCanvas : FrameworkElement
         public int Variant;
     }
 
+    private struct RainSplash
+    {
+        public double X, Radius, MaxRadius, Life, MaxLife;
+    }
+
+    private struct ShootingStar
+    {
+        public double X, Y, Vx, Vy, Life, MaxLife;
+    }
+
     private SnowSettings _settings = new();
     private readonly Random _rng = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private double _lastTime;
     private double _lastDateCheck;
+    private double _lastStateCheck;
+    private bool _fullscreenPaused;
+    private bool _batteryThrottled;
     private string _activeTheme = "winter";
     private Particle[] _particles = [];
+    private readonly List<RainSplash> _splashes = new(24);
+    private ShootingStar _shootingStar;
 
     private const int DriftBins = 96;
     private readonly double[] _drift = new double[DriftBins];
@@ -62,15 +77,15 @@ public sealed class SnowCanvas : FrameworkElement
     public void BindSettings(SnowSettings settings)
     {
         _settings = settings;
-        _activeTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now);
+        _activeTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme);
         _cornerCacheKey = "";
     }
 
     public void NotifySettingsChanged()
     {
-        _activeTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now);
+        _activeTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme);
         _cornerCacheKey = "";
-        SyncParticles();
+        SyncParticles(forceRebuild: true);
         InvalidateVisual();
     }
 
@@ -119,7 +134,23 @@ public sealed class SnowCanvas : FrameworkElement
             Variant = i % 5,
         };
 
-        if (theme == "sakura")
+        if (theme == "rain")
+        {
+            p.R = layer == 0 ? 10 + _rng.NextDouble() * 6 : layer == 1 ? 15 + _rng.NextDouble() * 8 : 22 + _rng.NextDouble() * 10;
+            p.Vy = layer == 0 ? 340 + _rng.NextDouble() * 100 : layer == 1 ? 480 + _rng.NextDouble() * 140 : 640 + _rng.NextDouble() * 160;
+            p.Vx = -(55 + _rng.NextDouble() * 35);
+            p.SwayAmp = 0;
+            p.Alpha = layer == 0 ? 0.25 + _rng.NextDouble() * 0.14 : layer == 1 ? 0.38 + _rng.NextDouble() * 0.16 : 0.52 + _rng.NextDouble() * 0.18;
+        }
+        else if (theme == "starry")
+        {
+            p.R = layer == 0 ? 1.1 + _rng.NextDouble() * 0.7 : layer == 1 ? 1.8 + _rng.NextDouble() * 0.9 : 2.6 + _rng.NextDouble() * 1.1;
+            p.Vy = layer == 0 ? 2 + _rng.NextDouble() * 3 : layer == 1 ? 4 + _rng.NextDouble() * 4 : 6 + _rng.NextDouble() * 5;
+            p.Vx = (_rng.NextDouble() - 0.5) * 4;
+            p.SwayAmp = 4;
+            p.Alpha = 0.45 + _rng.NextDouble() * 0.45;
+        }
+        else if (theme == "sakura")
         {
             p.R = layer == 0 ? 3.2 + _rng.NextDouble() * 1.4 : layer == 1 ? 4.6 + _rng.NextDouble() * 1.8 : 6.2 + _rng.NextDouble() * 2.0;
             p.Vy *= 0.72;
@@ -189,19 +220,36 @@ public sealed class SnowCanvas : FrameworkElement
         if (!_settings.Enabled || ActualWidth < 10 || ActualHeight < 10) return;
 
         double now = _clock.Elapsed.TotalSeconds;
+
+        // Check fullscreen games/videos and battery saver once every 1.2s
+        if (now - _lastStateCheck > 1.2)
+        {
+            _lastStateCheck = now;
+            bool paused = _settings.AutoPauseFullscreen && SystemStateDetector.IsFullscreenAppActive();
+            if (paused != _fullscreenPaused)
+            {
+                _fullscreenPaused = paused;
+                InvalidateVisual();
+            }
+            _batteryThrottled = _settings.BatterySaverMode && SystemStateDetector.IsOnBattery();
+        }
+        if (_fullscreenPaused) return;
+        // On battery, render at ~30 FPS instead of 60 FPS to save power
+        if (_batteryThrottled && (now - _lastTime) < 0.032) return;
+
         double dt = Math.Clamp(now - _lastTime, 0.001, 0.05);
         _lastTime = now;
 
         if (now - _lastDateCheck > 60.0)
         {
             _lastDateCheck = now;
-            var nextTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now);
+            var nextTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme);
             if (nextTheme != _activeTheme)
             {
                 _activeTheme = nextTheme;
                 _cornerCacheKey = "";
                 SyncParticles(forceRebuild: true);
-                ThemeCursorManager.Apply(_activeTheme, _settings.CustomCursor, _settings.CursorStyle);
+                ThemeCursorManager.Apply(_activeTheme, _settings.CustomCursor, _settings.CursorStyle, _settings.CursorScale, _settings.CustomCursorFolder);
             }
         }
 
@@ -282,8 +330,14 @@ public sealed class SnowCanvas : FrameworkElement
 
             if (p.Vy > 0 && p.Y >= h - 4)
             {
-                if (_settings.ShowTaskbarDrift && canAccumulate && p.X >= 8 && p.X <= w - 8)
+                if (_activeTheme == "rain" && _settings.ShowTaskbarDrift && _splashes.Count < 20 && _rng.NextDouble() < 0.35)
+                {
+                    _splashes.Add(new RainSplash { X = p.X, Radius = 2, MaxRadius = 14 + _rng.NextDouble() * 12, Life = 0.36, MaxLife = 0.36 });
+                }
+                else if (_settings.ShowTaskbarDrift && canAccumulate && p.X >= 8 && p.X <= w - 8)
+                {
                     DepositDrift(p.X / w, 0.42 * Math.Min(1.5, p.R / 2.6));
+                }
                 p.Y = -8 - _rng.NextDouble() * 16;
                 p.X = _rng.NextDouble() * w;
             }
@@ -295,6 +349,39 @@ public sealed class SnowCanvas : FrameworkElement
 
             if (p.X < -16) p.X = w + 12;
             if (p.X > w + 16) p.X = -12;
+        }
+
+        // Advance rain splashes
+        for (int i = _splashes.Count - 1; i >= 0; i--)
+        {
+            var sp = _splashes[i];
+            sp.Life -= dt;
+            if (sp.Life <= 0) { _splashes.RemoveAt(i); continue; }
+            sp.Radius = sp.MaxRadius * (1.0 - sp.Life / sp.MaxLife);
+            _splashes[i] = sp;
+        }
+
+        // Occasional shooting star in starry theme
+        if (_activeTheme == "starry")
+        {
+            if (_shootingStar.Life > 0)
+            {
+                _shootingStar.Life -= dt;
+                _shootingStar.X += _shootingStar.Vx * dt;
+                _shootingStar.Y += _shootingStar.Vy * dt;
+            }
+            else if (_rng.NextDouble() < dt * 0.22)
+            {
+                _shootingStar = new ShootingStar
+                {
+                    X = w * (0.2 + _rng.NextDouble() * 0.7),
+                    Y = h * (0.04 + _rng.NextDouble() * 0.28),
+                    Vx = -(420 + _rng.NextDouble() * 240),
+                    Vy = 160 + _rng.NextDouble() * 110,
+                    Life = 0.65,
+                    MaxLife = 0.65,
+                };
+            }
         }
 
         InvalidateVisual();
@@ -482,6 +569,8 @@ public sealed class SnowCanvas : FrameworkElement
     {
         Color mist = theme switch
         {
+            "rain" => Color.FromRgb(118, 186, 238),
+            "starry" => Color.FromRgb(116, 132, 245),
             "christmas" => Color.FromRgb(250, 204, 120),
             "halloween" => Color.FromRgb(186, 104, 255),
             "sakura" => Color.FromRgb(249, 168, 212),
@@ -653,6 +742,19 @@ public sealed class SnowCanvas : FrameworkElement
                 dc.DrawEllipse(GetGlowBrush(c.R, c.G, c.B, 0.55 + tw * 0.35), null, new Point(bx, by), rad, rad);
             }
         }
+        else if (_activeTheme == "rain")
+        {
+            // Soft water-surface sheen + expanding raindrop ripples along taskbar
+            var sheen = new LinearGradientBrush(Color.FromArgb(0, 120, 190, 245), Color.FromArgb(75, 130, 198, 250), 90);
+            dc.DrawRectangle(sheen, null, new Rect(0, h - 8, w, 8));
+            for (int i = 0; i < _splashes.Count; i++)
+            {
+                var sp = _splashes[i];
+                double fade = Math.Clamp(sp.Life / sp.MaxLife, 0, 1);
+                var pen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(fade * 170), 186, 228, 255)), 1.1);
+                dc.DrawEllipse(null, pen, new Point(sp.X, h - 2.5), sp.Radius, sp.Radius * 0.28);
+            }
+        }
         else if (_activeTheme == "lunar")
         {
             double shimmer = Math.Clamp(0.5 + 0.4 * Math.Sin(tSec * 1.8), 0.21, 0.79);
@@ -675,7 +777,7 @@ public sealed class SnowCanvas : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        if (!_settings.Enabled || ActualWidth < 10 || ActualHeight < 10) return;
+        if (!_settings.Enabled || _fullscreenPaused || ActualWidth < 10 || ActualHeight < 10) return;
         double w = ActualWidth;
         double h = ActualHeight;
         double tSec = _clock.Elapsed.TotalSeconds;
@@ -700,7 +802,26 @@ public sealed class SnowCanvas : FrameworkElement
             double a = p.Alpha * topFade * botFade;
             if (a <= 0.01) continue;
 
-            if (_activeTheme == "winter")
+            if (_activeTheme == "rain")
+            {
+                double dx = p.Vx * 0.032;
+                double dy = p.Vy * 0.032;
+                var pen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(a * 210), 174, 220, 255)), 1.15)
+                {
+                    StartLineCap = PenLineCap.Round,
+                    EndLineCap = PenLineCap.Round,
+                };
+                dc.DrawLine(pen, new Point(p.X, p.Y), new Point(p.X - dx, p.Y - dy));
+            }
+            else if (_activeTheme == "starry")
+            {
+                double tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.Sin(tSec * (1.8 + p.Variant * 0.5) + p.Phase * 2));
+                (byte R, byte G, byte B)[] pal = [(232, 240, 255), (196, 214, 255), (254, 244, 186), (178, 198, 255), (255, 255, 255)];
+                var c = pal[p.Variant];
+                double rad = p.R * (0.9 + tw * 0.65);
+                dc.DrawEllipse(GetGlowBrush(c.R, c.G, c.B, a * tw), null, new Point(p.X, p.Y), rad, rad);
+            }
+            else if (_activeTheme == "winter")
             {
                 // Foreground flakes render as delicate rotating 6-point crystal snowflakes
                 if (p.R >= 4.4 && p.Variant <= 1)
@@ -764,6 +885,17 @@ public sealed class SnowCanvas : FrameworkElement
                 var c = pal[p.Variant];
                 DrawPetal(dc, p.X, p.Y, p.R * 1.05, p.Rot, tSec * 1.4 + p.Phase, Color.FromArgb((byte)(a * 255), c.R, c.G, c.B));
             }
+        }
+
+        // Shooting star streak in starry theme
+        if (_activeTheme == "starry" && _shootingStar.Life > 0)
+        {
+            double fade = Math.Clamp(_shootingStar.Life / _shootingStar.MaxLife, 0, 1);
+            var head = new Point(_shootingStar.X, _shootingStar.Y);
+            var tail = new Point(_shootingStar.X - _shootingStar.Vx * 0.14, _shootingStar.Y - _shootingStar.Vy * 0.14);
+            var brush = new LinearGradientBrush(Color.FromArgb((byte)(fade * 235), 244, 248, 255), Color.FromArgb(0, 148, 178, 255), head, tail);
+            dc.DrawLine(new Pen(brush, 1.8) { StartLineCap = PenLineCap.Round }, head, tail);
+            dc.DrawEllipse(GetGlowBrush(255, 255, 255, fade * 0.9), null, head, 4.0, 4.0);
         }
     }
 

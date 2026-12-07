@@ -7,15 +7,23 @@ namespace WinSeasonFX;
 public sealed class SnowSettings
 {
     public bool Enabled { get; set; } = true;
+    /// <summary>"auto", "weather", or a specific theme id.</summary>
     public string Theme { get; set; } = "auto";
     public bool Topmost { get; set; } = true;
+    public bool MultiMonitor { get; set; } = true;
+    public bool AutoPauseFullscreen { get; set; } = true;
+    public bool BatterySaverMode { get; set; } = true;
     public bool ShowCorners { get; set; } = true;
     public bool ShowTaskbarDrift { get; set; } = true;
     public bool CustomCursor { get; set; } = true;
-    /// <summary>"crystal" (Afterglow Crystal), "theme" (follow season theme), or "off".</summary>
-    public string CursorStyle { get; set; } = "crystal";
+    /// <summary>"watermelon", "crystal", "theme", specific theme id, "custom", or "off".</summary>
+    public string CursorStyle { get; set; } = "watermelon";
+    public double CursorScale { get; set; } = 1.0;
+    public string CustomCursorFolder { get; set; } = "";
     public int Density { get; set; } = 100;
     public double Speed { get; set; } = 1.0;
+    public double Opacity { get; set; } = 1.0;
+    public string WeatherCity { get; set; } = "";
 
     private static string SettingsPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -51,28 +59,30 @@ public sealed class SnowSettings
 
 public static class ThemeResolver
 {
-    public static readonly (string Id, string Label)[] AllThemes =
+    public static readonly (string Id, string Icon, string Name, string Desc)[] AllThemes =
     [
-        ("auto", "✨ 自动匹配（按季节/节日）"),
-        ("winter", "❄️ 冬季飘雪"),
-        ("christmas", "🎄 圣诞节"),
-        ("halloween", "🎃 万圣节"),
-        ("sakura", "🌸 春日樱花"),
-        ("summer", "🌟 夏夜萤火"),
-        ("autumn", "🍁 秋日落叶"),
-        ("lunar", "🏮 新春佳节"),
+        ("auto", "✨", "自动匹配", "按季节与农历/公历节日自动切换"),
+        ("weather", "⛅", "实时天气", "根据本地实时天气自动切雪/雨/星夜"),
+        ("winter", "❄️", "冬季飘雪", "六角冰晶雪花、四角寒霜与双层积雪"),
+        ("rain", "🌧️", "细雨涟漪", "斜落雨丝与任务栏水面微光涟漪"),
+        ("starry", "🌌", "静谧星夜", "柔和闪烁星尘与偶发流星划过"),
+        ("christmas", "🎄", "圣诞节", "飘雪彩光、松枝浆果与任务栏彩灯"),
+        ("halloween", "🎃", "万圣节", "幽紫暖橙星火、迷你蝙蝠与角落蛛网"),
+        ("sakura", "🌸", "春日樱花", "旋转飘落樱花花瓣与柔粉樱枝"),
+        ("summer", "🌟", "夏夜萤火", "柔和脉动萤火虫与青金微光"),
+        ("autumn", "🍁", "秋日落叶", "暖金枫叶随风飘落与秋光边饰"),
+        ("lunar", "🏮", "新春佳节", "流金星火、迷你宫灯与赤金光晕"),
     ];
 
     public static string LabelOf(string id)
     {
-        foreach (var (tid, label) in AllThemes)
-            if (tid == id) return label;
+        foreach (var t in AllThemes)
+            if (t.Id == id) return $"{t.Icon} {t.Name}";
         return "❄️ 冬季飘雪";
     }
 
     public static string ResolveAuto(DateTime date)
     {
-        // 1. Chinese Lunar New Year: 腊月廿三 ~ 正月十五 (元宵)
         try
         {
             var cal = new ChineseLunisolarCalendar();
@@ -87,15 +97,11 @@ public static class ThemeResolver
         }
         catch { }
 
-        // 2. Christmas: Dec 18 – Dec 26
         if (date.Month == 12 && date.Day >= 18 && date.Day <= 26)
             return "christmas";
-
-        // 3. Halloween: Oct 24 – Nov 2
         if ((date.Month == 10 && date.Day >= 24) || (date.Month == 11 && date.Day <= 2))
             return "halloween";
 
-        // 4. Seasons
         return date.Month switch
         {
             >= 3 and <= 5 => "sakura",
@@ -105,12 +111,14 @@ public static class ThemeResolver
         };
     }
 
-    public static string ResolveEffective(string configured, DateTime date)
+    public static string ResolveEffective(string configured, DateTime date, string? weatherTheme = null)
     {
-        if (configured == "auto") return ResolveAuto(date);
-        foreach (var (tid, _) in AllThemes)
-            if (tid == configured) return tid;
+        if (configured == "weather")
+            return !string.IsNullOrEmpty(weatherTheme) ? weatherTheme : ResolveAuto(date);
+        if (configured == "auto")
+            return ResolveAuto(date);
+        foreach (var t in AllThemes)
+            if (t.Id == configured) return t.Id;
         return ResolveAuto(date);
     }
 }
-

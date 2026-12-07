@@ -1,0 +1,131 @@
+<Window x:Class="WinSeasonFX.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WinSeasonFX 设置中心"
+        Width="740"
+        Height="640"
+        MinWidth="660"
+        MinHeight="540"
+        WindowStartupLocation="CenterScreen"
+        Background="#121826"
+        Foreground="#E6EEF8"
+        FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI">
+    <Window.Resources>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#F0F6FF"/>
+            <Setter Property="Margin" Value="0,14,0,8"/>
+        </Style>
+        <Style x:Key="CardBorder" TargetType="Border">
+            <Setter Property="Background" Value="#1B2436"/>
+            <Setter Property="BorderBrush" Value="#2A3750"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="12"/>
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#DCE7F5"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Margin" Value="0,5,16,5"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20,12,20,20">
+        <StackPanel>
+            <!-- Header -->
+            <DockPanel Margin="0,0,0,10">
+                <StackPanel DockPanel.Dock="Left">
+                    <TextBlock Text="❄️ WinSeasonFX 桌面季节与光标引擎" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF"/>
+                    <TextBlock x:Name="StatusBanner" Text="全局快捷键：Ctrl + Alt + S 一键隐藏/恢复桌面特效" FontSize="12" Foreground="#94A8C4" Margin="0,3,0,0"/>
+                </StackPanel>
+                <CheckBox x:Name="ChkEnabled" Content="开启桌面特效" DockPanel.Dock="Right" VerticalAlignment="Center" FontWeight="SemiBold" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+            </DockPanel>
+
+            <!-- Cursor Skins Gallery -->
+            <TextBlock Text="鼠标光标皮肤（独立生效，覆盖 11 种系统指针状态）" Style="{StaticResource SectionTitle}"/>
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <WrapPanel x:Name="CursorGallery" Margin="0,0,0,10"/>
+                    <DockPanel Margin="0,4,0,0">
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                            <TextBlock Text="光标倍率：" VerticalAlignment="Center" Foreground="#B8C7DC" Margin="0,0,8,0"/>
+                            <ComboBox x:Name="CmbCursorScale" Width="96" SelectionChanged="OnCursorScaleChanged">
+                                <ComboBoxItem Content="1.0x 标准" Tag="1.0"/>
+                                <ComboBoxItem Content="1.25x 偏大" Tag="1.25"/>
+                                <ComboBoxItem Content="1.5x 大号" Tag="1.5"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <Button x:Name="BtnImportCursor" Content="📂 导入 .cur/.ani 文件夹" Padding="10,5" Margin="0,0,8,0" Background="#25344E" Foreground="#E8F2FF" BorderBrush="#3B5075" Click="OnImportCursorPack"/>
+                            <Button x:Name="BtnResetCursor" Content="恢复 Windows 默认光标" Padding="10,5" Background="#2A2635" Foreground="#F2DCDC" BorderBrush="#524058" Click="OnDisableCursor"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock x:Name="TxtCustomCursorPath" FontSize="11.5" Foreground="#8EA4C4" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Theme Gallery -->
+            <TextBlock Text="桌面季节 / 节日 / 实时天气主题" Style="{StaticResource SectionTitle}"/>
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <UniformGrid x:Name="ThemeGrid" Columns="3" Margin="0,0,0,8"/>
+                    <DockPanel Margin="0,4,0,0">
+                        <TextBlock Text="实时天气城市（留空自动定位）：" VerticalAlignment="Center" Foreground="#B8C7DC" Margin="0,0,8,0"/>
+                        <TextBox x:Name="TxtWeatherCity" Width="160" Padding="6,4" Background="#121A2A" Foreground="#EEF5FF" BorderBrush="#334666" VerticalContentAlignment="Center"/>
+                        <Button Content="🔄 立即刷新天气" Padding="10,4" Margin="8,0,0,0" Background="#25344E" Foreground="#E8F2FF" BorderBrush="#3B5075" Click="OnRefreshWeather"/>
+                        <TextBlock x:Name="TxtWeatherStatus" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="12" Foreground="#88C0F5"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Sliders & Display Options -->
+            <TextBlock Text="画面质感与防打扰设置" Style="{StaticResource SectionTitle}"/>
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="52"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="粒子密度" VerticalAlignment="Center" Foreground="#C8D6EA"/>
+                        <Slider x:Name="SldDensity" Grid.Column="1" Minimum="20" Maximum="180" TickFrequency="10" IsSnapToTickEnabled="True" ValueChanged="OnSliderChanged"/>
+                        <TextBlock x:Name="LblDensity" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#8CC4FF"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="52"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="飘落速度" VerticalAlignment="Center" Foreground="#C8D6EA"/>
+                        <Slider x:Name="SldSpeed" Grid.Column="1" Minimum="0.4" Maximum="2.0" TickFrequency="0.1" IsSnapToTickEnabled="True" ValueChanged="OnSliderChanged"/>
+                        <TextBlock x:Name="LblSpeed" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#8CC4FF"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="52"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="整体透明度" VerticalAlignment="Center" Foreground="#C8D6EA"/>
+                        <Slider x:Name="SldOpacity" Grid.Column="1" Minimum="0.25" Maximum="1.0" TickFrequency="0.05" IsSnapToTickEnabled="True" ValueChanged="OnSliderChanged"/>
+                        <TextBlock x:Name="LblOpacity" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#8CC4FF"/>
+                    </Grid>
+
+                    <WrapPanel>
+                        <CheckBox x:Name="ChkTopmost" Content="全屏穿透置顶（取消则仅桌面底层）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkMultiMonitor" Content="多显示器同步覆盖" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkAutoPause" Content="全屏游戏/视频自动暂停" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkBattery" Content="电池省电模式降帧" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkCorners" Content="屏幕四角冰霜/节日装饰" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkDrift" Content="任务栏顶边积雪/彩灯/涟漪" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkAutoStart" Content="Windows 开机自动启动" Checked="OnAutoStartChanged" Unchecked="OnAutoStartChanged"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

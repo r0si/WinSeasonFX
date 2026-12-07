@@ -1,6 +1,7 @@
 ﻿using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
@@ -13,8 +14,11 @@ public partial class App : System.Windows.Application
 
     private Mutex? _mutex;
     private SnowSettings _settings = null!;
-    private OverlayWindow _overlay = null!;
+    private readonly List<OverlayWindow> _overlays = new();
+    private SettingsWindow? _settingsWindow;
     private Forms.NotifyIcon _tray = null!;
+    private GlobalHotkeyHost? _hotkey;
+    private DispatcherTimer? _weatherTimer;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -34,16 +38,67 @@ public partial class App : System.Windows.Application
         };
 
         _settings = SnowSettings.Load();
-        LogDiag($"Startup: Enabled={_settings.Enabled}, Theme={_settings.Theme}, Topmost={_settings.Topmost}, CustomCursor={_settings.CustomCursor}");
+        LogDiag($"Startup v2.0: Enabled={_settings.Enabled}, Theme={_settings.Theme}, Cursor={_settings.CursorStyle} ({_settings.CursorScale}x), MultiMonitor={_settings.MultiMonitor}");
         AppDomain.CurrentDomain.ProcessExit += (_, _) => ThemeCursorManager.Restore();
-        _overlay = new OverlayWindow(_settings);
-        _overlay.Show();
-        _overlay.ApplyLayerMode();
-        LogDiag($"Overlay shown: Left={_overlay.Left}, Top={_overlay.Top}, W={_overlay.Width}, H={_overlay.Height}, Vis={_overlay.Visibility}, CanvasW={_overlay.Canvas.ActualWidth}, CanvasH={_overlay.Canvas.ActualHeight}");
-        SyncCursorSkin();
 
+        RebuildOverlays();
+        SyncCursorSkin();
         InitTrayIcon();
-        LogDiag("Tray icon initialized.");
+
+        // Register global Ctrl+Alt+S toggle hotkey
+        _hotkey = new GlobalHotkeyHost(() =>
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _settings.Enabled = !_settings.Enabled;
+                ApplyAndSave();
+                _settingsWindow?.SyncControlsFromSettings();
+            });
+        });
+
+        // Periodic weather refresh when Theme == "weather"
+        _weatherTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
+        _weatherTimer.Tick += async (_, _) => await RefreshWeatherIfNeeded();
+        _weatherTimer.Start();
+        _ = RefreshWeatherIfNeeded();
+
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        LogDiag("Tray icon and services initialized.");
+    }
+
+    private async Task RefreshWeatherIfNeeded()
+    {
+        if (_settings.Theme != "weather") return;
+        await WeatherThemeService.RefreshAsync(_settings.WeatherCity);
+        Dispatcher.Invoke(() =>
+        {
+            foreach (var ov in _overlays) ov.ApplyLayerMode();
+            SyncCursorSkin();
+            RebuildMenu();
+        });
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.Invoke(RebuildOverlays);
+    }
+
+    private void RebuildOverlays()
+    {
+        foreach (var ov in _overlays) ov.Close();
+        _overlays.Clear();
+
+        var screens = _settings.MultiMonitor
+            ? Forms.Screen.AllScreens
+            : [Forms.Screen.PrimaryScreen ?? Forms.Screen.AllScreens[0]];
+
+        foreach (var screen in screens)
+        {
+            var ov = new OverlayWindow(_settings, screen);
+            ov.Show();
+            ov.ApplyLayerMode();
+            _overlays.Add(ov);
+        }
     }
 
     public static void LogDiag(string msg)
@@ -63,40 +118,87 @@ public partial class App : System.Windows.Application
         {
             Icon = CreateSnowflakeIcon(),
             Visible = true,
-            Text = "WinSeasonFX - Windows 季节桌面特效",
+            Text = "WinSeasonFX - Windows 季节桌面与光标特效 (Ctrl+Alt+S)",
             ContextMenuStrip = BuildMenu(),
         };
-        _tray.DoubleClick += (_, _) =>
+        _tray.DoubleClick += (_, _) => OpenSettingsWindow();
+    }
+
+    private void OpenSettingsWindow()
+    {
+        if (_settingsWindow != null)
         {
-            _settings.Enabled = !_settings.Enabled;
-            ApplyAndSave();
-        };
+            _settingsWindow.SyncControlsFromSettings();
+            _settingsWindow.Activate();
+            return;
+        }
+        _settingsWindow = new SettingsWindow(_settings, ApplyAndSave, IsAutoStartEnabled, SetAutoStart);
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show();
+        _settingsWindow.Activate();
     }
 
     private Forms.ContextMenuStrip BuildMenu()
     {
         var menu = new Forms.ContextMenuStrip();
-        string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now);
+        string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme);
+
+        var openSettings = new Forms.ToolStripMenuItem("⚙️ 打开可视化设置中心...");
+        openSettings.Font = new Font(openSettings.Font, System.Drawing.FontStyle.Bold);
+        openSettings.Click += (_, _) => OpenSettingsWindow();
+        menu.Items.Add(openSettings);
 
         var header = new Forms.ToolStripMenuItem($"当前效果：{ThemeResolver.LabelOf(effective)}") { Enabled = false };
         menu.Items.Add(header);
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         // Theme submenu
-        var themeMenu = new Forms.ToolStripMenuItem("切换主题");
-        foreach (var (id, label) in ThemeResolver.AllThemes)
+        var themeMenu = new Forms.ToolStripMenuItem("切换桌面主题");
+        foreach (var (id, icon, name, _) in ThemeResolver.AllThemes)
         {
-            var item = new Forms.ToolStripMenuItem(label) { Checked = _settings.Theme == id };
+            var item = new Forms.ToolStripMenuItem($"{icon} {name}") { Checked = _settings.Theme == id };
             string capturedId = id;
-            item.Click += (_, _) =>
+            item.Click += async (_, _) =>
             {
                 _settings.Theme = capturedId;
                 _settings.Enabled = true;
+                if (capturedId == "weather") await WeatherThemeService.RefreshAsync(_settings.WeatherCity, force: true);
                 ApplyAndSave();
             };
             themeMenu.DropDownItems.Add(item);
         }
         menu.Items.Add(themeMenu);
+
+        // Cursor submenu
+        var cursorMenu = new Forms.ToolStripMenuItem("鼠标光标皮肤（独立生效）");
+        foreach (var (id, icon, name) in ThemeCursorManager.CursorStyles)
+        {
+            var item = new Forms.ToolStripMenuItem($"{icon} {name}")
+            {
+                Checked = _settings.CustomCursor && _settings.CursorStyle == id,
+            };
+            string sid = id;
+            item.Click += (_, _) =>
+            {
+                _settings.CustomCursor = true;
+                _settings.CursorStyle = sid;
+                ApplyAndSave();
+            };
+            cursorMenu.DropDownItems.Add(item);
+        }
+        cursorMenu.DropDownItems.Add(new Forms.ToolStripSeparator());
+        var offCursor = new Forms.ToolStripMenuItem("关闭（恢复 Windows 默认）")
+        {
+            Checked = !_settings.CustomCursor || _settings.CursorStyle == "off",
+        };
+        offCursor.Click += (_, _) =>
+        {
+            _settings.CustomCursor = false;
+            _settings.CursorStyle = "off";
+            ApplyAndSave();
+        };
+        cursorMenu.DropDownItems.Add(offCursor);
+        menu.Items.Add(cursorMenu);
 
         // Layer mode submenu
         var modeMenu = new Forms.ToolStripMenuItem("显示层级");
@@ -108,88 +210,17 @@ public partial class App : System.Windows.Application
         modeMenu.DropDownItems.Add(desktopItem);
         menu.Items.Add(modeMenu);
 
-        // Density submenu
-        var densityMenu = new Forms.ToolStripMenuItem("粒子密度");
-        foreach (var (name, val) in new[] { ("轻柔 (60)", 60), ("标准 (100)", 100), ("鹅毛大雪 (160)", 160) })
-        {
-            var item = new Forms.ToolStripMenuItem(name) { Checked = _settings.Density == val };
-            int v = val;
-            item.Click += (_, _) => { _settings.Density = v; ApplyAndSave(); };
-            densityMenu.DropDownItems.Add(item);
-        }
-        menu.Items.Add(densityMenu);
-
-        // Speed submenu
-        var speedMenu = new Forms.ToolStripMenuItem("飘落速度");
-        foreach (var (name, val) in new[] { ("柔和 (0.6x)", 0.6), ("标准 (1.0x)", 1.0), ("轻快 (1.5x)", 1.5) })
-        {
-            var item = new Forms.ToolStripMenuItem(name) { Checked = Math.Abs(_settings.Speed - val) < 0.05 };
-            double v = val;
-            item.Click += (_, _) => { _settings.Speed = v; ApplyAndSave(); };
-            speedMenu.DropDownItems.Add(item);
-        }
-        menu.Items.Add(speedMenu);
-
         menu.Items.Add(new Forms.ToolStripSeparator());
 
-        var cornersItem = new Forms.ToolStripMenuItem("屏幕四角冰霜/节日装饰") { Checked = _settings.ShowCorners };
-        cornersItem.Click += (_, _) => { _settings.ShowCorners = !_settings.ShowCorners; ApplyAndSave(); };
-        menu.Items.Add(cornersItem);
-
-        var driftItem = new Forms.ToolStripMenuItem("任务栏顶边积雪/彩灯") { Checked = _settings.ShowTaskbarDrift };
-        driftItem.Click += (_, _) => { _settings.ShowTaskbarDrift = !_settings.ShowTaskbarDrift; ApplyAndSave(); };
-        menu.Items.Add(driftItem);
-
-        var cursorMenu = new Forms.ToolStripMenuItem("鼠标光标皮肤（独立生效）");
-        foreach (var (styleId, styleName) in new[]
-        {
-            ("watermelon", "🍉 西瓜片 (Watermelon Slice)"),
-            ("crystal", "💎 水晶余晖 (Afterglow Crystal)"),
-            ("winter", "❄️ 冰晶雪花"),
-            ("sakura", "🌸 樱花粉晶"),
-            ("christmas", "🎄 圣诞红金"),
-            ("halloween", "🎃 万圣幽紫"),
-            ("lunar", "🏮 新春赤金"),
-            ("theme", "✨ 跟随当前季节主题"),
-            ("off", "关闭（恢复 Windows 默认）"),
-        })
-        {
-            var item = new Forms.ToolStripMenuItem(styleName)
-            {
-                Checked = (!_settings.CustomCursor && styleId == "off") || (_settings.CustomCursor && _settings.CursorStyle == styleId),
-            };
-            string sid = styleId;
-            item.Click += (_, _) =>
-            {
-                if (sid == "off")
-                {
-                    _settings.CustomCursor = false;
-                    _settings.CursorStyle = "off";
-                }
-                else
-                {
-                    _settings.CustomCursor = true;
-                    _settings.CursorStyle = sid;
-                }
-                ApplyAndSave();
-            };
-            cursorMenu.DropDownItems.Add(item);
-        }
-        menu.Items.Add(cursorMenu);
-
-        var toggleItem = new Forms.ToolStripMenuItem(_settings.Enabled ? "暂停桌面飘雪/节日特效" : "开启桌面飘雪/节日特效");
+        var toggleItem = new Forms.ToolStripMenuItem(_settings.Enabled ? "暂停桌面飘雪/节日特效 (Ctrl+Alt+S)" : "开启桌面飘雪/节日特效 (Ctrl+Alt+S)");
         toggleItem.Click += (_, _) => { _settings.Enabled = !_settings.Enabled; ApplyAndSave(); };
         menu.Items.Add(toggleItem);
 
-        menu.Items.Add(new Forms.ToolStripSeparator());
-
         var startupItem = new Forms.ToolStripMenuItem("开机自动启动") { Checked = IsAutoStartEnabled() };
-        startupItem.Click += (_, _) =>
-        {
-            SetAutoStart(!IsAutoStartEnabled());
-            RebuildMenu();
-        };
+        startupItem.Click += (_, _) => { SetAutoStart(!IsAutoStartEnabled()); RebuildMenu(); };
         menu.Items.Add(startupItem);
+
+        menu.Items.Add(new Forms.ToolStripSeparator());
 
         var exitItem = new Forms.ToolStripMenuItem("退出");
         exitItem.Click += (_, _) =>
@@ -197,7 +228,8 @@ public partial class App : System.Windows.Application
             ThemeCursorManager.Restore();
             _tray.Visible = false;
             _tray.Dispose();
-            _overlay.Close();
+            foreach (var ov in _overlays) ov.Close();
+            _settingsWindow?.Close();
             Shutdown();
         };
         menu.Items.Add(exitItem);
@@ -214,15 +246,16 @@ public partial class App : System.Windows.Application
 
     private void SyncCursorSkin()
     {
-        string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now);
-        // Cursor skin works independently even when desktop seasonal overlay is paused
-        ThemeCursorManager.Apply(effective, _settings.CustomCursor, _settings.CursorStyle);
+        string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme);
+        ThemeCursorManager.Apply(effective, _settings.CustomCursor, _settings.CursorStyle, _settings.CursorScale, _settings.CustomCursorFolder);
     }
 
     private void ApplyAndSave()
     {
         _settings.Save();
-        _overlay.ApplyLayerMode();
+        int desiredCount = _settings.MultiMonitor ? Forms.Screen.AllScreens.Length : 1;
+        if (_overlays.Count != desiredCount) RebuildOverlays();
+        else foreach (var ov in _overlays) ov.ApplyLayerMode();
         SyncCursorSkin();
         RebuildMenu();
     }
@@ -269,17 +302,17 @@ public partial class App : System.Windows.Application
             for (int i = 0; i < 6; i++)
             {
                 double a = i * Math.PI / 3.0;
-                float x2 = 16 + (float)(Math.Cos(a) * 10);
-                float y2 = 16 + (float)(Math.Sin(a) * 10);
-                g.DrawLine(pen, 16, 16, x2, y2);
+                g.DrawLine(pen, 16, 16, 16 + (float)(Math.Cos(a) * 10), 16 + (float)(Math.Sin(a) * 10));
             }
         }
-        IntPtr hIcon = bmp.GetHicon();
-        return Icon.FromHandle(hIcon);
+        return Icon.FromHandle(bmp.GetHicon());
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        _weatherTimer?.Stop();
+        _hotkey?.Dispose();
         ThemeCursorManager.Restore();
         _tray?.Dispose();
         _mutex?.ReleaseMutex();
@@ -287,4 +320,3 @@ public partial class App : System.Windows.Application
         base.OnExit(e);
     }
 }
-
