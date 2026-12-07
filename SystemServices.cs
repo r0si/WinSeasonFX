@@ -108,58 +108,47 @@ public static class WeatherThemeService
 }
 
 /// <summary>
-/// Registers system-wide Ctrl+Alt+S (toggle overlay) and Ctrl+Alt+E (trigger holiday Easter egg)
-/// hotkeys using a lightweight WinForms NativeWindow.
+/// Locates the Windows Desktop shell host (WorkerW / Progman hosting SHELLDLL_DefView)
+/// so desktop-layer overlays can set it as their Win32 Owner and stay visible on Win+D.
 /// </summary>
-public sealed class GlobalHotkeyHost : NativeWindow, IDisposable
+public static class DesktopShellHelper
 {
-    private const int WM_HOTKEY = 0x0312;
-    private const uint MOD_ALT = 0x0001;
-    private const uint MOD_CONTROL = 0x0002;
-    private const uint MOD_NOREPEAT = 0x4000;
-    private const int HOTKEY_TOGGLE_ID = 0x5753;
-    private const int HOTKEY_EGG_ID = 0x5745;
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string lpClassName, string? lpWindowName);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindowEx(IntPtr hwndParent, IntPtr hwndChildAfter, string lpszClass, string? lpszWindow);
 
-    private readonly Action _onToggle;
-    private readonly Action? _onEasterEgg;
-    private bool _regToggle;
-    private bool _regEgg;
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
-    public GlobalHotkeyHost(Action onToggle, Action? onEasterEgg = null)
+    public static IntPtr FindDesktopShellOwner()
     {
-        _onToggle = onToggle;
-        _onEasterEgg = onEasterEgg;
-        CreateHandle(new CreateParams());
-        _regToggle = RegisterHotKey(Handle, HOTKEY_TOGGLE_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (uint)Keys.S);
-        _regEgg = RegisterHotKey(Handle, HOTKEY_EGG_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (uint)Keys.E);
-        App.LogDiag($"Global hotkeys registered: Ctrl+Alt+S={_regToggle}, Ctrl+Alt+E={_regEgg}");
-    }
-
-    protected override void WndProc(ref Message m)
-    {
-        if (m.Msg == WM_HOTKEY)
+        try
         {
-            int id = m.WParam.ToInt32();
-            if (id == HOTKEY_TOGGLE_ID) _onToggle();
-            else if (id == HOTKEY_EGG_ID) _onEasterEgg?.Invoke();
-        }
-        base.WndProc(ref m);
-    }
+            IntPtr progman = FindWindow("Progman", null);
+            if (progman != IntPtr.Zero && FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
+                return progman;
 
-    public void Dispose()
-    {
-        if (Handle != IntPtr.Zero)
-        {
-            if (_regToggle) { UnregisterHotKey(Handle, HOTKEY_TOGGLE_ID); _regToggle = false; }
-            if (_regEgg) { UnregisterHotKey(Handle, HOTKEY_EGG_ID); _regEgg = false; }
+            IntPtr shellHost = IntPtr.Zero;
+            EnumWindows((topHwnd, _) =>
+            {
+                if (FindWindowEx(topHwnd, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
+                {
+                    shellHost = topHwnd;
+                    return false;
+                }
+                return true;
+            }, IntPtr.Zero);
+
+            return shellHost != IntPtr.Zero ? shellHost : progman;
         }
-        DestroyHandle();
+        catch
+        {
+            return IntPtr.Zero;
+        }
     }
 }
 

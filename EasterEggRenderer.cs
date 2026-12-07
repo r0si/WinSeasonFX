@@ -55,6 +55,20 @@ public sealed class EasterEggRenderer
         _autoCooldown = 720 + _rng.NextDouble() * 360;
     }
 
+    public static readonly (string Id, string Label)[] AllEggOptions =
+    [
+        ("current", "✨ 跟随当前主题"),
+        ("christmas", "🎄 圣诞驯鹿雪橇 & 礼物雨"),
+        ("lunar", "🏮 新春烟花盛放 & 红包雨"),
+        ("halloween", "🎃 满月女巫扫帚 & 魔法南瓜"),
+        ("winter", "❄️ 极地极光幕布 & 巨型冰晶"),
+        ("starry", "🌌 英仙座流星雨"),
+        ("rain", "🌧️ 雨后梦幻彩虹"),
+        ("sakura", "🌸 浪漫樱吹雪旋风"),
+        ("summer", "🌟 萤火虫星河漩涡"),
+        ("autumn", "🍁 金秋旋风枫叶雨"),
+    ];
+
     public static string LabelOf(string theme) => theme switch
     {
         "christmas" => "🎄 圣诞驯鹿雪橇 & 礼物雨",
@@ -256,16 +270,16 @@ public sealed class EasterEggRenderer
         }
     }
 
-    public void Update(double dt, double w, double h, string currentTheme, bool autoEnabled)
+    public void Update(double dt, double w, double h, string currentTheme, SnowSettings settings, Action<string>? onHolidayGreeting = null)
     {
         if (!_active)
         {
-            if (autoEnabled && w > 100 && h > 100)
+            if (settings.HolidayEasterEggs && w > 100 && h > 100)
             {
-                var holiday = ThemeResolver.GetHolidayToday(DateTime.Now);
+                var holiday = ThemeResolver.GetHolidayToday(DateTime.Now, settings);
                 if (holiday.IsHoliday)
                 {
-                    // 1) Greeting spectacle once on holiday startup / date rollover (after brief settle)
+                    // 1) Greeting spectacle + tray balloon once on holiday/anniversary startup or rollover
                     if (_lastHolidayGreetingDate != DateTime.Today)
                     {
                         _startupWait -= dt;
@@ -274,6 +288,7 @@ public sealed class EasterEggRenderer
                             _lastHolidayGreetingDate = DateTime.Today;
                             App.LogDiag($"Holiday day greeting Easter egg: {holiday.Name} -> {holiday.EggTheme}");
                             Trigger(holiday.EggTheme, w, h);
+                            onHolidayGreeting?.Invoke(holiday.Name);
                         }
                     }
                     else

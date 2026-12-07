@@ -2,10 +2,11 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="WinSeasonFX 设置中心"
+        Icon="pack://application:,,,/app.ico"
         Width="790"
-        Height="680"
+        Height="720"
         MinWidth="720"
-        MinHeight="560"
+        MinHeight="580"
         WindowStartupLocation="CenterScreen"
         Background="#121826"
         Foreground="#E6EEF8"
@@ -42,7 +43,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
                     <TextBlock Text="❄️ WinSeasonFX 桌面季节与光标引擎" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF"/>
-                    <TextBlock x:Name="StatusBanner" Text="全局快捷键：Ctrl + Alt + S 开关特效 · Ctrl + Alt + E 触发节日彩蛋" FontSize="12" Foreground="#94A8C4" Margin="0,3,0,0"/>
+                    <TextBlock x:Name="StatusBanner" Text="双击托盘图标或再次运行程序即可唤起设置中心 · 鼠标光标与桌面特效完全独立生效" FontSize="12" Foreground="#94A8C4" Margin="0,3,0,0"/>
                 </StackPanel>
                 <CheckBox x:Name="ChkEnabled" Grid.Column="1" Content="开启桌面特效" Margin="16,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
             </Grid>
@@ -80,13 +81,26 @@
             <Border Style="{StaticResource CardBorder}">
                 <StackPanel>
                     <UniformGrid x:Name="ThemeGrid" Columns="3" Margin="0,0,0,8"/>
-                    <DockPanel Margin="0,4,0,0">
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                         <TextBlock Text="实时天气城市（留空自动定位）：" VerticalAlignment="Center" Foreground="#B8C7DC" Margin="0,0,8,0"/>
-                        <TextBox x:Name="TxtWeatherCity" Width="160" Padding="6,4" Background="#121A2A" Foreground="#EEF5FF" BorderBrush="#334666" VerticalContentAlignment="Center"/>
+                        <TextBox x:Name="TxtWeatherCity" Width="150" Padding="6,4" Background="#121A2A" Foreground="#EEF5FF" BorderBrush="#334666" VerticalContentAlignment="Center"/>
                         <Button Content="🔄 立即刷新天气" Padding="10,4" Margin="8,0,0,0" Background="#25344E" Foreground="#E8F2FF" BorderBrush="#3B5075" Click="OnRefreshWeather"/>
-                        <Button x:Name="BtnTriggerEgg" Content="🎉 触发当前节日彩蛋" Padding="10,4" Margin="8,0,0,0" Background="#3B2B54" Foreground="#FFE8FA" BorderBrush="#6E4E9E" Click="OnTriggerEasterEgg"/>
-                        <TextBlock x:Name="TxtWeatherStatus" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="12" Foreground="#88C0F5"/>
-                    </DockPanel>
+                        <TextBlock x:Name="TxtWeatherStatus" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="12" Foreground="#88C0F5"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="节日彩蛋点播预览：" VerticalAlignment="Center" Foreground="#B8C7DC" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="CmbEggPreview" Width="210" VerticalContentAlignment="Center"/>
+                        <Button x:Name="BtnTriggerEgg" Content="🎉 立即播放彩蛋" Padding="12,4" Margin="8,0,0,0" Background="#3B2B54" Foreground="#FFE8FA" BorderBrush="#6E4E9E" Click="OnTriggerEasterEgg"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="专属生日/纪念日 (MM-DD)：" VerticalAlignment="Center" Foreground="#B8C7DC" Margin="0,0,6,0"/>
+                        <TextBox x:Name="TxtAnnivDate" Width="62" Padding="5,4" Background="#121A2A" Foreground="#EEF5FF" BorderBrush="#334666" VerticalContentAlignment="Center" ToolTip="例如 05-20 或 10-24，留空不启用"/>
+                        <TextBlock Text="祝福语：" VerticalAlignment="Center" Foreground="#B8C7DC" Margin="8,0,5,0"/>
+                        <TextBox x:Name="TxtAnnivName" Width="96" Padding="5,4" Background="#121A2A" Foreground="#EEF5FF" BorderBrush="#334666" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="彩蛋：" VerticalAlignment="Center" Foreground="#B8C7DC" Margin="8,0,5,0"/>
+                        <ComboBox x:Name="CmbAnnivEgg" Width="154" VerticalContentAlignment="Center"/>
+                        <Button Content="💾 保存" Padding="9,4" Margin="8,0,0,0" Background="#25344E" Foreground="#E8F2FF" BorderBrush="#3B5075" Click="OnSaveAnniversary"/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
@@ -141,7 +155,7 @@
                     </StackPanel>
 
                     <WrapPanel>
-                        <CheckBox x:Name="ChkTopmost" Content="全屏穿透置顶（取消则仅桌面底层）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkTopmost" Content="全屏穿透置顶（取消则挂载桌面壁纸层，免疫 Win+D）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkWindowTopDrift" Content="🪟 活动窗口顶边积雪" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkAudioReactive" Content="🎵 系统音频律动极光" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkHolidayEggs" Content="🎉 节日当天彩蛋（当天首开 + 偶发惊喜）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>

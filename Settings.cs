@@ -6,7 +6,7 @@ namespace WinSeasonFX;
 
 public sealed class SnowSettings
 {
-    public const string AppVersion = "3.1.0";
+    public const string AppVersion = "3.2.0";
 
     public bool Enabled { get; set; } = true;
     /// <summary>"auto", "weather", or a specific theme id.</summary>
@@ -35,6 +35,10 @@ public sealed class SnowSettings
     public double Speed { get; set; } = 1.0;
     public double Opacity { get; set; } = 1.0;
     public string WeatherCity { get; set; } = "";
+    /// <summary>Optional user birthday/anniversary in "MM-dd" format (e.g. "05-20").</summary>
+    public string AnniversaryDate { get; set; } = "";
+    public string AnniversaryName { get; set; } = "纪念日快乐";
+    public string AnniversaryEgg { get; set; } = "lunar";
 
     private static string SettingsPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -136,20 +140,39 @@ public static class ThemeResolver
         return ResolveAuto(date, dayNightAuto);
     }
 
-    private static DateTime _cachedHolidayDate = DateTime.MinValue;
+    private static string _cachedHolidayKey = "";
     private static (bool IsHoliday, string Name, string EggTheme) _cachedHolidayResult;
 
     /// <summary>
-    /// Checks whether the given date is an exact holiday day (lunar or solar),
-    /// returning the holiday name and the matching Easter egg theme (cached per calendar day).
+    /// Checks whether the given date matches the user's custom anniversary or an exact holiday
+    /// (lunar or solar), returning the holiday name and the matching Easter egg theme.
     /// </summary>
-    public static (bool IsHoliday, string Name, string EggTheme) GetHolidayToday(DateTime date)
+    public static (bool IsHoliday, string Name, string EggTheme) GetHolidayToday(DateTime date, SnowSettings? settings = null)
     {
-        if (date.Date == _cachedHolidayDate) return _cachedHolidayResult;
-        var res = ComputeHolidayToday(date);
-        _cachedHolidayDate = date.Date;
+        string annivDate = (settings?.AnniversaryDate ?? "").Trim();
+        string annivName = string.IsNullOrWhiteSpace(settings?.AnniversaryName) ? "专属纪念日" : settings!.AnniversaryName.Trim();
+        string annivEgg = string.IsNullOrWhiteSpace(settings?.AnniversaryEgg) ? "lunar" : settings!.AnniversaryEgg.Trim();
+        string key = $"{date:yyyy-MM-dd}|{annivDate}|{annivName}|{annivEgg}";
+        if (key == _cachedHolidayKey) return _cachedHolidayResult;
+
+        (bool IsHoliday, string Name, string EggTheme) res;
+        if (TryMatchMonthDay(annivDate, date.Month, date.Day))
+            res = (true, annivName, annivEgg);
+        else
+            res = ComputeHolidayToday(date);
+
+        _cachedHolidayKey = key;
         _cachedHolidayResult = res;
         return res;
+    }
+
+    private static bool TryMatchMonthDay(string mmdd, int month, int day)
+    {
+        if (string.IsNullOrWhiteSpace(mmdd)) return false;
+        var parts = mmdd.Split(['-', '/', '.'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length == 2
+            && int.TryParse(parts[0], out int m) && m == month
+            && int.TryParse(parts[1], out int d) && d == day;
     }
 
     private static (bool IsHoliday, string Name, string EggTheme) ComputeHolidayToday(DateTime date)

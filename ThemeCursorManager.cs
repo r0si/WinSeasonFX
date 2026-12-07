@@ -64,6 +64,28 @@ public static class ThemeCursorManager
     private static string? _appliedKey;
     private static bool _isApplied;
 
+    private static string CrashFlagPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "WinSeasonFX",
+        "cursor_active.flag");
+
+    /// <summary>
+    /// On startup, detects if a previous WinSeasonFX session was force-killed while
+    /// custom cursors were active and restores defaults if CustomCursor is now disabled.
+    /// </summary>
+    public static void RecoverIfCrashed(bool customCursorEnabled, string cursorStyle)
+    {
+        try
+        {
+            if ((!customCursorEnabled || cursorStyle == "off") && File.Exists(CrashFlagPath))
+            {
+                App.LogDiag("Detected orphaned cursor_active.flag from unclean exit; restoring Windows cursors.");
+                Restore(force: true);
+            }
+        }
+        catch { }
+    }
+
     public static readonly (string Id, string Icon, string Name)[] CursorStyles =
     [
         ("watermelon", "🍉", "西瓜片"),
@@ -246,14 +268,22 @@ public static class ThemeCursorManager
 
         _appliedKey = cacheKey;
         _isApplied = true;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CrashFlagPath)!);
+            File.WriteAllText(CrashFlagPath, cacheKey);
+        }
+        catch { }
     }
 
-    public static void Restore()
+    public static void Restore(bool force = false)
     {
-        if (!_isApplied) return;
+        if (!_isApplied && !force && !File.Exists(CrashFlagPath)) return;
         SystemParametersInfo(SPI_SETCURSORS, 0, IntPtr.Zero, 0);
         _appliedKey = null;
         _isApplied = false;
+        try { if (File.Exists(CrashFlagPath)) File.Delete(CrashFlagPath); }
+        catch { }
     }
 
     /// <summary>Renders a crisp WPF BitmapSource preview of a cursor style for the Settings UI.</summary>

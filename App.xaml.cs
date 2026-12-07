@@ -1,5 +1,6 @@
 ﻿using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -11,24 +12,64 @@ public partial class App : System.Windows.Application
 {
     private const string RunRegPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AppRegName = "WinSeasonFX";
+    private const string ShowSettingsEventName = "WinSeasonFX_ShowSettings_Event";
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
+    public static volatile bool IsSessionPaused;
+    private static DateTime _lastBalloonDate = DateTime.MinValue;
+    private static App? _instance;
 
     private Mutex? _mutex;
+    private EventWaitHandle? _showSettingsEvent;
+    private volatile bool _exiting;
     private SnowSettings _settings = null!;
     private readonly List<OverlayWindow> _overlays = new();
     private SettingsWindow? _settingsWindow;
     private Forms.NotifyIcon _tray = null!;
-    private GlobalHotkeyHost? _hotkey;
     private DispatcherTimer? _weatherTimer;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        _instance = this;
 
-        _mutex = new Mutex(true, "WinSeasonFX_SingleInstance", out bool createdNew);
-        if (!createdNew)
+        bool isVerifyMode = e.Args.Length >= 2 && e.Args[0].Equals("--verify-ui", StringComparison.OrdinalIgnoreCase);
+        if (!isVerifyMode)
         {
-            Shutdown();
-            return;
+            _mutex = new Mutex(true, "WinSeasonFX_SingleInstance", out bool createdNew);
+            if (!createdNew)
+            {
+                // Wake up the existing tray instance's Settings Center instead of silently exiting!
+                try
+                {
+                    using var evt = EventWaitHandle.OpenExisting(ShowSettingsEventName);
+                    evt.Set();
+                }
+                catch { }
+                Shutdown();
+                return;
+            }
+
+            _showSettingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSettingsEventName);
+            var ipcThread = new Thread(() =>
+            {
+                while (!_exiting)
+                {
+                    try
+                    {
+                        if (_showSettingsEvent.WaitOne(1000) && !_exiting)
+                            Dispatcher.BeginInvoke(OpenSettingsWindow);
+                    }
+                    catch { break; }
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "WinSeasonFX_IPC",
+            };
+            ipcThread.Start();
         }
 
         DispatcherUnhandledException += (_, args) =>
@@ -38,22 +79,22 @@ public partial class App : System.Windows.Application
         };
 
         _settings = SnowSettings.Load();
+        if (isVerifyMode)
+        {
+            RunUiVerificationRender(e.Args[1]);
+            Shutdown();
+            return;
+        }
+
         LogDiag($"Startup v{SnowSettings.AppVersion}: Enabled={_settings.Enabled}, Theme={_settings.Theme}, Cursor={_settings.CursorStyle} ({_settings.CursorScale}x, ani={_settings.AnimatedCursors}), Monitor={_settings.MonitorMode}");
         AppDomain.CurrentDomain.ProcessExit += (_, _) => ThemeCursorManager.Restore();
+
+        // Crash-safe cursor self-healing if a prior process was force-killed
+        ThemeCursorManager.RecoverIfCrashed(_settings.CustomCursor, _settings.CursorStyle);
 
         RebuildOverlays();
         SyncCursorSkin();
         InitTrayIcon();
-
-        // Register global Ctrl+Alt+S (toggle) and Ctrl+Alt+E (holiday Easter egg) hotkeys
-        _hotkey = new GlobalHotkeyHost(
-            onToggle: () => Dispatcher.Invoke(() =>
-            {
-                _settings.Enabled = !_settings.Enabled;
-                ApplyAndSave();
-                _settingsWindow?.SyncControlsFromSettings();
-            }),
-            onEasterEgg: () => Dispatcher.Invoke(TriggerEasterEgg));
 
         // Periodic weather refresh when Theme == "weather"
         _weatherTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
@@ -62,19 +103,15 @@ public partial class App : System.Windows.Application
         _ = RefreshWeatherIfNeeded();
 
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
-        LogDiag("Tray icon and services initialized.");
-
-        if (e.Args.Length >= 2 && e.Args[0].Equals("--verify-ui", StringComparison.OrdinalIgnoreCase))
-        {
-            RunUiVerificationRender(e.Args[1]);
-            Shutdown();
-            return;
-        }
+        SystemEvents.SessionSwitch += OnSessionSwitch;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.SessionEnding += OnSessionEnding;
+        LogDiag("Tray icon and services initialized (zero global hotkeys).");
 
         if (e.Args.Any(a => a.Equals("--open-settings", StringComparison.OrdinalIgnoreCase)))
             OpenSettingsWindow();
         if (e.Args.Any(a => a.Equals("--trigger-egg", StringComparison.OrdinalIgnoreCase)))
-            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, TriggerEasterEgg);
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => TriggerEasterEgg());
     }
 
     private void RunUiVerificationRender(string outDir)
@@ -83,8 +120,9 @@ public partial class App : System.Windows.Application
         {
             System.IO.Directory.CreateDirectory(outDir);
 
-            // 1. Render SettingsWindow UI
-            var sw = new SettingsWindow(_settings, () => { }, () => { }, () => { }, IsAutoStartEnabled, _ => { });
+            // 1. Render SettingsWindow UI (expanded height to verify all sections top-to-bottom)
+            var sw = new SettingsWindow(_settings, () => { }, () => { }, _ => { }, IsAutoStartEnabled, _ => { });
+            sw.Height = 1120;
             sw.ShowInTaskbar = false;
             sw.Left = -2000;
             sw.Show();
@@ -205,9 +243,80 @@ public partial class App : System.Windows.Application
         {
             var dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinSeasonFX");
             System.IO.Directory.CreateDirectory(dir);
-            System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "debug.log"), $"[{DateTime.Now:HH:mm:ss.fff}] {msg}\n");
+            var logPath = System.IO.Path.Combine(dir, "debug.log");
+            // Cap debug.log at 512 KB via simple rotation so long-running autostart never bloats disk
+            var fi = new System.IO.FileInfo(logPath);
+            if (fi.Exists && fi.Length > 512 * 1024)
+            {
+                var bakPath = System.IO.Path.Combine(dir, "debug.old.log");
+                System.IO.File.Copy(logPath, bakPath, overwrite: true);
+                System.IO.File.WriteAllText(logPath, "");
+            }
+            System.IO.File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss.fff}] {msg}\n");
         }
         catch { }
+    }
+
+    public static void NotifyHolidayGreeting(string holidayName)
+    {
+        if (_lastBalloonDate == DateTime.Today) return;
+        _lastBalloonDate = DateTime.Today;
+        _instance?.Dispatcher.BeginInvoke(() =>
+        {
+            try
+            {
+                _instance._tray?.ShowBalloonTip(
+                    4500,
+                    $"🎉 今日{holidayName}",
+                    $"WinSeasonFX 祝你{holidayName}愉快！已为你点亮专属节日彩蛋 ✨",
+                    Forms.ToolTipIcon.None);
+            }
+            catch { }
+        });
+    }
+
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason == SessionSwitchReason.SessionLock)
+        {
+            IsSessionPaused = true;
+            LogDiag("Session locked (Win+L): rendering paused (0% CPU/GPU).");
+        }
+        else if (e.Reason == SessionSwitchReason.SessionUnlock)
+        {
+            IsSessionPaused = false;
+            LogDiag("Session unlocked: resuming rendering & syncing cursor skin.");
+            Dispatcher.BeginInvoke(() =>
+            {
+                SyncCursorSkin();
+                foreach (var ov in _overlays) ov.Canvas.InvalidateVisual();
+            });
+        }
+    }
+
+    private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Suspend)
+        {
+            IsSessionPaused = true;
+            LogDiag("System suspending: rendering paused.");
+        }
+        else if (e.Mode == PowerModes.Resume)
+        {
+            IsSessionPaused = false;
+            LogDiag("System resumed from sleep: syncing cursor & weather.");
+            Dispatcher.BeginInvoke(async () =>
+            {
+                SyncCursorSkin();
+                await RefreshWeatherIfNeeded();
+                foreach (var ov in _overlays) ov.ApplyLayerMode();
+            });
+        }
+    }
+
+    private void OnSessionEnding(object sender, SessionEndingEventArgs e)
+    {
+        ThemeCursorManager.Restore(force: true);
     }
 
     private void InitTrayIcon()
@@ -216,7 +325,7 @@ public partial class App : System.Windows.Application
         {
             Icon = CreateSnowflakeIcon(),
             Visible = true,
-            Text = "WinSeasonFX - Windows 季节桌面与光标特效 (Ctrl+Alt+S)",
+            Text = "WinSeasonFX - Windows 季节桌面与光标特效",
             ContextMenuStrip = BuildMenu(),
         };
         _tray.DoubleClick += (_, _) => OpenSettingsWindow();
@@ -226,6 +335,8 @@ public partial class App : System.Windows.Application
     {
         if (_settingsWindow != null)
         {
+            if (_settingsWindow.WindowState == WindowState.Minimized)
+                _settingsWindow.WindowState = WindowState.Normal;
             _settingsWindow.SyncControlsFromSettings();
             _settingsWindow.Activate();
             return;
@@ -310,13 +421,20 @@ public partial class App : System.Windows.Application
 
         menu.Items.Add(new Forms.ToolStripSeparator());
 
-        var toggleItem = new Forms.ToolStripMenuItem(_settings.Enabled ? "暂停桌面飘雪/节日特效 (Ctrl+Alt+S)" : "开启桌面飘雪/节日特效 (Ctrl+Alt+S)");
+        var toggleItem = new Forms.ToolStripMenuItem(_settings.Enabled ? "暂停桌面飘雪/节日特效" : "开启桌面飘雪/节日特效");
         toggleItem.Click += (_, _) => { _settings.Enabled = !_settings.Enabled; ApplyAndSave(); };
         menu.Items.Add(toggleItem);
 
-        var eggItem = new Forms.ToolStripMenuItem($"🎉 触发节日彩蛋 (Ctrl+Alt+E)");
-        eggItem.Click += (_, _) => TriggerEasterEgg();
-        menu.Items.Add(eggItem);
+        // 9-theme Easter egg quick submenu in tray too!
+        var eggMenu = new Forms.ToolStripMenuItem("🎉 播放节日彩蛋");
+        foreach (var (eggId, eggLabel) in EasterEggRenderer.AllEggOptions)
+        {
+            var sub = new Forms.ToolStripMenuItem(eggLabel);
+            string capturedEgg = eggId;
+            sub.Click += (_, _) => TriggerEasterEgg(capturedEgg);
+            eggMenu.DropDownItems.Add(sub);
+        }
+        menu.Items.Add(eggMenu);
 
         var startupItem = new Forms.ToolStripMenuItem("开机自动启动") { Checked = IsAutoStartEnabled() };
         startupItem.Click += (_, _) => { SetAutoStart(!IsAutoStartEnabled()); RebuildMenu(); };
@@ -362,7 +480,7 @@ public partial class App : System.Windows.Application
         old?.Dispose();
     }
 
-    public void TriggerEasterEgg()
+    public void TriggerEasterEgg(string? themeOverride = null)
     {
         if (!_settings.Enabled)
         {
@@ -370,8 +488,10 @@ public partial class App : System.Windows.Application
             ApplyAndSave();
             _settingsWindow?.SyncControlsFromSettings();
         }
-        foreach (var ov in _overlays) ov.TriggerEasterEgg();
-        string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme, _settings.DayNightAuto);
+        foreach (var ov in _overlays) ov.TriggerEasterEgg(themeOverride);
+        string effective = string.IsNullOrEmpty(themeOverride) || themeOverride == "current"
+            ? ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme, _settings.DayNightAuto)
+            : themeOverride;
         LogDiag($"Easter egg triggered: {effective} ({EasterEggRenderer.LabelOf(effective)})");
     }
 
@@ -435,26 +555,45 @@ public partial class App : System.Windows.Application
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Color.Transparent);
-            using var bg = new SolidBrush(Color.FromArgb(230, 30, 58, 96));
+            using var bg = new SolidBrush(Color.FromArgb(240, 24, 56, 104));
             g.FillEllipse(bg, 2, 2, 28, 28);
-            using var pen = new Pen(Color.FromArgb(255, 200, 232, 255), 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using var pen = new Pen(Color.FromArgb(255, 220, 240, 255), 2.1f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             for (int i = 0; i < 6; i++)
             {
                 double a = i * Math.PI / 3.0;
                 g.DrawLine(pen, 16, 16, 16 + (float)(Math.Cos(a) * 10), 16 + (float)(Math.Sin(a) * 10));
             }
         }
-        return Icon.FromHandle(bmp.GetHicon());
+        IntPtr hIcon = bmp.GetHicon();
+        try
+        {
+            return (Icon)Icon.FromHandle(hIcon).Clone();
+        }
+        finally
+        {
+            DestroyIcon(hIcon);
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _exiting = true;
+        _showSettingsEvent?.Set();
+        _showSettingsEvent?.Dispose();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.SessionEnding -= OnSessionEnding;
         _weatherTimer?.Stop();
-        _hotkey?.Dispose();
         ThemeCursorManager.Restore();
-        _tray?.Dispose();
-        _mutex?.ReleaseMutex();
+        if (_tray != null)
+        {
+            var icon = _tray.Icon;
+            _tray.Visible = false;
+            _tray.Dispose();
+            icon?.Dispose();
+        }
+        try { _mutex?.ReleaseMutex(); } catch { }
         _mutex?.Dispose();
         base.OnExit(e);
     }

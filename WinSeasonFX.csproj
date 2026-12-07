@@ -8,5 +8,10 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>WinSeasonFX</AssemblyName>
     <RootNamespace>WinSeasonFX</RootNamespace>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Version>3.2.0</Version>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="app.ico" />
+  </ItemGroup>
 </Project>

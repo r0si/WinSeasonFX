@@ -23,14 +23,14 @@ public partial class SettingsWindow : Window
     private readonly SnowSettings _settings;
     private readonly Action _onChanged;
     private readonly Action _onLiveVisualOnly;
-    private readonly Action _onTriggerEasterEgg;
+    private readonly Action<string?> _onTriggerEasterEgg;
     private readonly Func<bool> _getAutoStart;
     private readonly Action<bool> _setAutoStart;
     private readonly DispatcherTimer _sliderSaveTimer;
     private bool _loading = true;
     private bool _hasPendingSave;
 
-    public SettingsWindow(SnowSettings settings, Action onChanged, Action onLiveVisualOnly, Action onTriggerEasterEgg, Func<bool> getAutoStart, Action<bool> setAutoStart)
+    public SettingsWindow(SnowSettings settings, Action onChanged, Action onLiveVisualOnly, Action<string?> onTriggerEasterEgg, Func<bool> getAutoStart, Action<bool> setAutoStart)
     {
         _settings = settings;
         _onChanged = onChanged;
@@ -58,9 +58,23 @@ public partial class SettingsWindow : Window
             }
         };
         InitializeComponent();
+        PopulateEggCombos();
         BuildCursorGallery();
         BuildThemeGrid();
         SyncControlsFromSettings();
+    }
+
+    private void PopulateEggCombos()
+    {
+        CmbEggPreview.Items.Clear();
+        CmbAnnivEgg.Items.Clear();
+        foreach (var (id, label) in EasterEggRenderer.AllEggOptions)
+        {
+            CmbEggPreview.Items.Add(new ComboBoxItem { Content = label, Tag = id });
+            if (id != "current")
+                CmbAnnivEgg.Items.Add(new ComboBoxItem { Content = label, Tag = id });
+        }
+        CmbEggPreview.SelectedIndex = 0;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -209,6 +223,9 @@ public partial class SettingsWindow : Window
 
         TxtWeatherCity.Text = _settings.WeatherCity;
         TxtWeatherStatus.Text = $"天气：{WeatherThemeService.LastConditionText}";
+        TxtAnnivDate.Text = _settings.AnniversaryDate;
+        TxtAnnivName.Text = _settings.AnniversaryName;
+        SelectComboByTag(CmbAnnivEgg, string.IsNullOrWhiteSpace(_settings.AnniversaryEgg) ? "lunar" : _settings.AnniversaryEgg);
 
         string scaleTag = _settings.CursorScale >= 1.4 ? "1.5" : _settings.CursorScale >= 1.15 ? "1.25" : "1.0";
         foreach (ComboBoxItem item in CmbCursorScale.Items)
@@ -351,7 +368,20 @@ public partial class SettingsWindow : Window
 
     private void OnTriggerEasterEgg(object sender, RoutedEventArgs e)
     {
-        _onTriggerEasterEgg();
+        string? eggId = (CmbEggPreview.SelectedItem as ComboBoxItem)?.Tag as string;
+        _onTriggerEasterEgg(eggId);
+    }
+
+    private void OnSaveAnniversary(object sender, RoutedEventArgs e)
+    {
+        _settings.AnniversaryDate = TxtAnnivDate.Text.Trim();
+        _settings.AnniversaryName = string.IsNullOrWhiteSpace(TxtAnnivName.Text) ? "纪念日快乐" : TxtAnnivName.Text.Trim();
+        if (CmbAnnivEgg.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            _settings.AnniversaryEgg = tag;
+        _onChanged();
+        TxtUpdateStatus.Text = string.IsNullOrEmpty(_settings.AnniversaryDate)
+            ? "已清除专属纪念日"
+            : $"已保存纪念日：{_settings.AnniversaryDate}（{_settings.AnniversaryName}）";
     }
 
     private async void OnRefreshWeather(object sender, RoutedEventArgs e)

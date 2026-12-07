@@ -8,6 +8,7 @@ namespace WinSeasonFX;
 
 public partial class OverlayWindow : Window
 {
+    private const int GWL_HWNDPARENT = -8;
     private const int GWL_EXSTYLE = -20;
     private const int WS_EX_TRANSPARENT = 0x00000020;
     private const int WS_EX_TOOLWINDOW = 0x00000080;
@@ -27,6 +28,9 @@ public partial class OverlayWindow : Window
 
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hwnd, int index, int newStyle);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")]
+    private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr hwndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
@@ -94,6 +98,14 @@ public partial class OverlayWindow : Window
         Opacity = Math.Clamp(_settings.Opacity, 0.2, 1.0);
         if (_hwnd != IntPtr.Zero)
         {
+            // When pinned to Desktop bottom layer, set Explorer's SHELLDLL_DefView host as Win32 Owner
+            // so pressing Win+D ("Show Desktop") never hides the desktop snow/petals!
+            IntPtr owner = _settings.Topmost ? IntPtr.Zero : DesktopShellHelper.FindDesktopShellOwner();
+            if (IntPtr.Size == 8)
+                SetWindowLongPtr64(_hwnd, GWL_HWNDPARENT, owner);
+            else
+                SetWindowLong(_hwnd, GWL_HWNDPARENT, owner.ToInt32());
+
             SetWindowPos(
                 _hwnd,
                 _settings.Topmost ? HWND_TOPMOST : HWND_BOTTOM,
@@ -104,7 +116,7 @@ public partial class OverlayWindow : Window
         Canvas.NotifySettingsChanged();
     }
 
-    public void TriggerEasterEgg() => Canvas.TriggerEasterEgg();
+    public void TriggerEasterEgg(string? themeOverride = null) => Canvas.TriggerEasterEgg(themeOverride);
 
     public void SyncBounds()
     {

@@ -127,10 +127,11 @@ public sealed class SnowCanvas : FrameworkElement
         InvalidateVisual();
     }
 
-    public void TriggerEasterEgg()
+    public void TriggerEasterEgg(string? themeOverride = null)
     {
         if (ActualWidth < 10 || ActualHeight < 10) return;
-        _easterEgg.Trigger(_activeTheme, ActualWidth, ActualHeight);
+        string eggTheme = string.IsNullOrEmpty(themeOverride) || themeOverride == "current" ? _activeTheme : themeOverride;
+        _easterEgg.Trigger(eggTheme, ActualWidth, ActualHeight);
         InvalidateVisual();
     }
 
@@ -151,7 +152,7 @@ public sealed class SnowCanvas : FrameworkElement
             _winDrift[i] = (6.5 + 3.2 * Math.Sin(i * 0.45)) * Math.Pow(Math.Sin(t * Math.PI), 0.35);
         }
         _easterEgg.Trigger(theme, w, h);
-        _easterEgg.Update(2.2, w, h, theme, false);
+        _easterEgg.Update(2.2, w, h, theme, new SnowSettings { HolidayEasterEggs = false });
     }
 
     private void ResetDrift()
@@ -282,7 +283,7 @@ public sealed class SnowCanvas : FrameworkElement
 
     private void OnRendering(object? sender, EventArgs e)
     {
-        if (!_settings.Enabled || ActualWidth < 10 || ActualHeight < 10) return;
+        if (!_settings.Enabled || App.IsSessionPaused || ActualWidth < 10 || ActualHeight < 10) return;
 
         double now = _clock.Elapsed.TotalSeconds;
 
@@ -507,7 +508,7 @@ public sealed class SnowCanvas : FrameworkElement
         }
 
         // Advance holiday Easter egg spectacle & ambient auto-trigger
-        _easterEgg.Update(dt, w, h, _activeTheme, _settings.HolidayEasterEggs);
+        _easterEgg.Update(dt, w, h, _activeTheme, _settings, App.NotifyHolidayGreeting);
 
         InvalidateVisual();
     }
@@ -1112,7 +1113,7 @@ public sealed class SnowCanvas : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        if (!_settings.Enabled || _fullscreenPaused || ActualWidth < 10 || ActualHeight < 10) return;
+        if (!_settings.Enabled || App.IsSessionPaused || _fullscreenPaused || ActualWidth < 10 || ActualHeight < 10) return;
         double w = ActualWidth;
         double h = ActualHeight;
         double tSec = _clock.Elapsed.TotalSeconds;
