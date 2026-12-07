@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Button = System.Windows.Controls.Button;
 using Color = System.Windows.Media.Color;
 using Forms = System.Windows.Forms;
@@ -21,18 +22,41 @@ public partial class SettingsWindow : Window
 
     private readonly SnowSettings _settings;
     private readonly Action _onChanged;
+    private readonly Action _onLiveVisualOnly;
     private readonly Action _onTriggerEasterEgg;
     private readonly Func<bool> _getAutoStart;
     private readonly Action<bool> _setAutoStart;
+    private readonly DispatcherTimer _sliderSaveTimer;
     private bool _loading = true;
+    private bool _hasPendingSave;
 
-    public SettingsWindow(SnowSettings settings, Action onChanged, Action onTriggerEasterEgg, Func<bool> getAutoStart, Action<bool> setAutoStart)
+    public SettingsWindow(SnowSettings settings, Action onChanged, Action onLiveVisualOnly, Action onTriggerEasterEgg, Func<bool> getAutoStart, Action<bool> setAutoStart)
     {
         _settings = settings;
         _onChanged = onChanged;
+        _onLiveVisualOnly = onLiveVisualOnly;
         _onTriggerEasterEgg = onTriggerEasterEgg;
         _getAutoStart = getAutoStart;
         _setAutoStart = setAutoStart;
+        _sliderSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        _sliderSaveTimer.Tick += (_, _) =>
+        {
+            _sliderSaveTimer.Stop();
+            if (_hasPendingSave)
+            {
+                _hasPendingSave = false;
+                _onChanged();
+            }
+        };
+        Closing += (_, _) =>
+        {
+            if (_hasPendingSave)
+            {
+                _sliderSaveTimer.Stop();
+                _hasPendingSave = false;
+                _onChanged();
+            }
+        };
         InitializeComponent();
         BuildCursorGallery();
         BuildThemeGrid();
@@ -280,7 +304,12 @@ public partial class SettingsWindow : Window
         LblDensity.Text = $"{_settings.Density}";
         LblSpeed.Text = $"{_settings.Speed:0.0}x";
         LblOpacity.Text = $"{(int)Math.Round(_settings.Opacity * 100)}%";
-        _onChanged();
+        // Live visual preview without rebuilding particles or writing disk
+        _onLiveVisualOnly();
+        // Debounce disk save until user stops dragging (350ms)
+        _hasPendingSave = true;
+        _sliderSaveTimer.Stop();
+        _sliderSaveTimer.Start();
     }
 
     private void OnCursorScaleChanged(object sender, SelectionChangedEventArgs e)

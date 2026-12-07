@@ -489,22 +489,41 @@ public sealed class EasterEggRenderer
         double sx = -120 + progress * (w + 260);
         double sy = h * (0.14 + 0.04 * Math.Sin(progress * Math.PI * 2.2));
 
-        // Golden stardust ribbon behind sleigh
+        // Golden stardust ribbon behind sleigh (Absolute mapping for exact screen-space gradient)
         var trailBrush = new LinearGradientBrush(
-            Color.FromArgb((byte)(env * 165), 254, 240, 138),
+            Color.FromArgb((byte)(env * 195), 254, 240, 138),
             Color.FromArgb(0, 251, 191, 36),
-            new Point(sx, sy),
-            new Point(sx - 180, sy + 18));
+            new Point(sx - 12, sy + 6),
+            new Point(sx - 190, sy + 20))
+        {
+            MappingMode = BrushMappingMode.Absolute,
+        };
         trailBrush.Freeze();
-        var trailPen = new Pen(trailBrush, 3.2) { StartLineCap = PenLineCap.Round };
+        var trailPen = new Pen(trailBrush, 3.6) { StartLineCap = PenLineCap.Round };
         trailPen.Freeze();
-        dc.DrawLine(trailPen, new Point(sx - 10, sy + 6), new Point(sx - 180, sy + 20));
+        dc.DrawLine(trailPen, new Point(sx - 12, sy + 6), new Point(sx - 190, sy + 20));
 
-        // Sleigh body + runner
+        // Twinkling stardust motes along the trail
+        var starBrush = new SolidColorBrush(Color.FromArgb((byte)(env * 220), 254, 249, 195));
+        starBrush.Freeze();
+        for (int k = 1; k <= 7; k++)
+        {
+            double tx = sx - 20 - k * 21;
+            double ty = sy + 6 + k * 2.0 + Math.Sin(_elapsed * 10 + k * 1.3) * 4.5;
+            double sr = Math.Max(1.0, 2.8 - k * 0.28);
+            dc.DrawEllipse(starBrush, null, new Point(tx, ty), sr, sr);
+        }
+
+        // Sleigh body + Santa hat + runner
         var goldPen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(env * 235), 253, 224, 71)), 2.2) { StartLineCap = PenLineCap.Round };
         goldPen.Freeze();
-        var redBrush = new SolidColorBrush(Color.FromArgb((byte)(env * 230), 220, 38, 38));
+        var redBrush = new SolidColorBrush(Color.FromArgb((byte)(env * 235), 220, 38, 38));
         redBrush.Freeze();
+        var whiteBrush = new SolidColorBrush(Color.FromArgb((byte)(env * 245), 255, 255, 255));
+        whiteBrush.Freeze();
+        // Santa silhouette in sleigh
+        dc.DrawEllipse(redBrush, null, new Point(sx - 8, sy - 10), 6.5, 6.5);
+        dc.DrawEllipse(whiteBrush, null, new Point(sx - 13, sy - 15), 2.5, 2.5);
         dc.DrawRoundedRectangle(redBrush, goldPen, new Rect(sx - 26, sy - 6, 34, 14), 4, 4);
         dc.DrawLine(goldPen, new Point(sx - 30, sy + 11), new Point(sx + 16, sy + 11));
 
@@ -643,7 +662,10 @@ public sealed class EasterEggRenderer
             double fade = Math.Clamp(p.Life / p.MaxLife, 0, 1);
             var head = new Point(p.X, p.Y);
             var tail = new Point(p.X - p.Vx * 0.16, p.Y - p.Vy * 0.16);
-            var grad = new LinearGradientBrush(Color.FromArgb((byte)(fade * 245), p.R, p.G, p.B), Color.FromArgb(0, 120, 165, 255), head, tail);
+            var grad = new LinearGradientBrush(Color.FromArgb((byte)(fade * 245), p.R, p.G, p.B), Color.FromArgb(0, 120, 165, 255), head, tail)
+            {
+                MappingMode = BrushMappingMode.Absolute,
+            };
             grad.Freeze();
             var pen = new Pen(grad, p.Size * 0.78) { StartLineCap = PenLineCap.Round };
             pen.Freeze();

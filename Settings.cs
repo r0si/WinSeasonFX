@@ -174,15 +174,28 @@ public static class ThemeResolver
                 if (lunarMonth == 5 && day == 5) return (true, "端午节", "summer");
                 if (lunarMonth == 7 && day == 7) return (true, "七夕节", "starry");
                 if (lunarMonth == 8 && day == 15) return (true, "中秋节", "starry");
+                if (lunarMonth == 9 && day == 9) return (true, "重阳节", "autumn");
             }
         }
         catch { }
 
-        // 2. Exact Solar holidays
+        // 2. Floating & astronomical holidays (Qingming, Easter, Thanksgiving)
+        if (date.Month == 4 && date.Day == ComputeQingmingDay(date.Year))
+            return (true, "清明节", "rain");
+        var easter = ComputeEasterDate(date.Year);
+        if (date.Month == easter.Month && date.Day == easter.Day)
+            return (true, "复活节", "sakura");
+        if (date.Month == 11 && date.Day == ComputeThanksgivingDay(date.Year))
+            return (true, "感恩节", "autumn");
+
+        // 3. Fixed Solar holidays
         return (date.Month, date.Day) switch
         {
             (1, 1) => (true, "元旦", "lunar"),
             (2, 14) => (true, "情人节", "sakura"),
+            (5, 1) => (true, "劳动节", "sakura"),
+            (6, 1) => (true, "儿童节", "summer"),
+            (10, 1) => (true, "国庆节", "lunar"),
             (10, 31) => (true, "万圣夜", "halloween"),
             (12, 21) or (12, 22) => (true, "冬至", "winter"),
             (12, 24) => (true, "平安夜", "christmas"),
@@ -190,5 +203,41 @@ public static class ThemeResolver
             (12, 31) => (true, "跨年夜", "lunar"),
             _ => (false, "", ""),
         };
+    }
+
+    /// <summary>Qingming Festival (April 4 or 5) using standard 21st-century solar term formula.</summary>
+    private static int ComputeQingmingDay(int year)
+    {
+        int y = year % 100;
+        double c = year >= 2000 ? 4.81 : 5.59;
+        return (int)(y * 0.2422 + c) - (y / 4);
+    }
+
+    /// <summary>Anonymous Gregorian algorithm for Easter Sunday.</summary>
+    private static DateTime ComputeEasterDate(int year)
+    {
+        int a = year % 19;
+        int b = year / 100;
+        int c = year % 100;
+        int d = b / 4;
+        int e = b % 4;
+        int f = (b + 8) / 25;
+        int g = (b - f + 1) / 3;
+        int h = (19 * a + b - d - g + 15) % 30;
+        int i = c / 4;
+        int k = c % 4;
+        int l = (32 + 2 * e + 2 * i - h - k) % 7;
+        int m = (a + 11 * h + 22 * l) / 451;
+        int month = (h + l - 7 * m + 114) / 31;
+        int day = ((h + l - 7 * m + 114) % 31) + 1;
+        return new DateTime(year, month, day);
+    }
+
+    /// <summary>US Thanksgiving: 4th Thursday of November.</summary>
+    private static int ComputeThanksgivingDay(int year)
+    {
+        var nov1 = new DateTime(year, 11, 1);
+        int offset = ((int)DayOfWeek.Thursday - (int)nov1.DayOfWeek + 7) % 7;
+        return 1 + offset + 21;
     }
 }

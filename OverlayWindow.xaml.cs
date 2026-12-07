@@ -19,6 +19,7 @@ public partial class OverlayWindow : Window
     private static readonly IntPtr HWND_TOPMOST = new(-1);
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOMOVE = 0x0002;
+    private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
 
     [DllImport("user32.dll")]
@@ -108,13 +109,13 @@ public partial class OverlayWindow : Window
     public void SyncBounds()
     {
         var wa = _screen.WorkingArea;
-        double scale = 1.0;
         if (_hwnd != IntPtr.Zero)
         {
-            uint dpi = GetDpiForWindow(_hwnd);
-            if (dpi > 0) scale = dpi / 96.0;
+            // Place at exact physical screen pixels so mixed-DPI multi-monitor setups align 1:1
+            SetWindowPos(_hwnd, IntPtr.Zero, wa.Left, wa.Top, wa.Width, wa.Height, SWP_NOZORDER | SWP_NOACTIVATE);
+            return;
         }
-        else if (_screen.Primary)
+        if (_screen.Primary)
         {
             var primary = SystemParameters.WorkArea;
             Left = primary.Left;
@@ -123,10 +124,10 @@ public partial class OverlayWindow : Window
             Height = primary.Height;
             return;
         }
-        Left = wa.Left / scale;
-        Top = wa.Top / scale;
-        Width = wa.Width / scale;
-        Height = wa.Height / scale;
+        Left = wa.Left;
+        Top = wa.Top;
+        Width = wa.Width;
+        Height = wa.Height;
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)

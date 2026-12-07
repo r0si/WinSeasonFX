@@ -63,6 +63,97 @@ public partial class App : System.Windows.Application
 
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         LogDiag("Tray icon and services initialized.");
+
+        if (e.Args.Length >= 2 && e.Args[0].Equals("--verify-ui", StringComparison.OrdinalIgnoreCase))
+        {
+            RunUiVerificationRender(e.Args[1]);
+            Shutdown();
+            return;
+        }
+
+        if (e.Args.Any(a => a.Equals("--open-settings", StringComparison.OrdinalIgnoreCase)))
+            OpenSettingsWindow();
+        if (e.Args.Any(a => a.Equals("--trigger-egg", StringComparison.OrdinalIgnoreCase)))
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, TriggerEasterEgg);
+    }
+
+    private void RunUiVerificationRender(string outDir)
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(outDir);
+
+            // 1. Render SettingsWindow UI
+            var sw = new SettingsWindow(_settings, () => { }, () => { }, () => { }, IsAutoStartEnabled, _ => { });
+            sw.ShowInTaskbar = false;
+            sw.Left = -2000;
+            sw.Show();
+            sw.UpdateLayout();
+            var rtb1 = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                (int)Math.Ceiling(sw.ActualWidth), (int)Math.Ceiling(sw.ActualHeight), 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            rtb1.Render(sw);
+            SavePng(rtb1, System.IO.Path.Combine(outDir, "verify_settings_ui.png"));
+            sw.Close();
+
+            // 2. Render Overlay + Active Window Top-Edge Snow Drift + Winter Aurora Easter Egg
+            RenderScenePng(outDir, "verify_winter_window_drift.png", "winter", new Rect(220, 210, 760, 420));
+
+            // 3. Render Christmas Sleigh & Gift Boxes Easter Egg
+            RenderScenePng(outDir, "verify_christmas_egg.png", "christmas", new Rect(220, 260, 760, 380));
+        }
+        catch (Exception ex)
+        {
+            LogDiag($"RunUiVerificationRender error: {ex}");
+        }
+    }
+
+    private void RenderScenePng(string outDir, string fileName, string theme, Rect mockWin)
+    {
+        const int w = 1280, h = 760;
+        var grid = new System.Windows.Controls.Grid { Width = w, Height = h, Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(16, 24, 40)) };
+
+        // Mock foreground application window so we can visually verify exact top-edge snow alignment!
+        var mockBorder = new System.Windows.Controls.Border
+        {
+            Width = mockWin.Width,
+            Height = mockWin.Height,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+            VerticalAlignment = System.Windows.VerticalAlignment.Top,
+            Margin = new Thickness(mockWin.Left, mockWin.Top, 0, 0),
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(30, 36, 52)),
+            BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(78, 96, 130)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Child = new System.Windows.Controls.TextBlock
+            {
+                Text = "Mock Active Window (Top Edge Alignment Check)",
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(180, 198, 224)),
+                Margin = new Thickness(14, 10, 0, 0),
+                FontSize = 13,
+            },
+        };
+        grid.Children.Add(mockBorder);
+
+        var canvas = new SnowCanvas { Width = w, Height = h };
+        canvas.BindSettings(_settings);
+        canvas.SeedVerificationScene(w, h, theme, mockWin);
+        grid.Children.Add(canvas);
+
+        grid.Measure(new System.Windows.Size(w, h));
+        grid.Arrange(new Rect(0, 0, w, h));
+        grid.UpdateLayout();
+
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        rtb.Render(grid);
+        SavePng(rtb, System.IO.Path.Combine(outDir, fileName));
+    }
+
+    private static void SavePng(System.Windows.Media.Imaging.BitmapSource src, string path)
+    {
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(src));
+        using var fs = System.IO.File.Create(path);
+        enc.Save(fs);
     }
 
     private async Task RefreshWeatherIfNeeded()
@@ -139,7 +230,7 @@ public partial class App : System.Windows.Application
             _settingsWindow.Activate();
             return;
         }
-        _settingsWindow = new SettingsWindow(_settings, ApplyAndSave, TriggerEasterEgg, IsAutoStartEnabled, SetAutoStart);
+        _settingsWindow = new SettingsWindow(_settings, ApplyAndSave, ApplyLiveVisuals, TriggerEasterEgg, IsAutoStartEnabled, SetAutoStart);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
         _settingsWindow.Activate();
@@ -288,6 +379,15 @@ public partial class App : System.Windows.Application
     {
         string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme, _settings.DayNightAuto);
         ThemeCursorManager.Apply(effective, _settings.CustomCursor, _settings.CursorStyle, _settings.CursorScale, _settings.CustomCursorFolder, _settings.AnimatedCursors);
+    }
+
+    private void ApplyLiveVisuals()
+    {
+        foreach (var ov in _overlays)
+        {
+            ov.Opacity = Math.Clamp(_settings.Opacity, 0.2, 1.0);
+            ov.Canvas.NotifySettingsChanged();
+        }
     }
 
     private void ApplyAndSave()

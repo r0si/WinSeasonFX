@@ -119,9 +119,11 @@ public sealed class SnowCanvas : FrameworkElement
 
     public void NotifySettingsChanged()
     {
-        _activeTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme, _settings.DayNightAuto);
-        _cornerCacheKey = "";
-        SyncParticles(forceRebuild: true);
+        string next = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme, _settings.DayNightAuto);
+        bool themeChanged = next != _activeTheme;
+        _activeTheme = next;
+        if (themeChanged) _cornerCacheKey = "";
+        SyncParticles(forceRebuild: themeChanged);
         InvalidateVisual();
     }
 
@@ -130,6 +132,26 @@ public sealed class SnowCanvas : FrameworkElement
         if (ActualWidth < 10 || ActualHeight < 10) return;
         _easterEgg.Trigger(_activeTheme, ActualWidth, ActualHeight);
         InvalidateVisual();
+    }
+
+    /// <summary>Populates a deterministic preview state for visual layout verification.</summary>
+    public void SeedVerificationScene(double w, double h, string theme, Rect mockWindowRect)
+    {
+        _activeTheme = theme;
+        _cornerCacheKey = "";
+        _particles = new Particle[90];
+        for (int i = 0; i < _particles.Length; i++)
+            _particles[i] = CreateParticle(i, _particles.Length, w, h, theme);
+        ResetDrift();
+        _hasTrackedWin = true;
+        _trackedWinRect = mockWindowRect;
+        for (int i = 0; i < WinDriftBins; i++)
+        {
+            double t = (double)i / (WinDriftBins - 1);
+            _winDrift[i] = (6.5 + 3.2 * Math.Sin(i * 0.45)) * Math.Pow(Math.Sin(t * Math.PI), 0.35);
+        }
+        _easterEgg.Trigger(theme, w, h);
+        _easterEgg.Update(2.2, w, h, theme, false);
     }
 
     private void ResetDrift()
@@ -551,16 +573,15 @@ public sealed class SnowCanvas : FrameworkElement
             return;
         }
 
-        var source = PresentationSource.FromVisual(this);
-        var win = Window.GetWindow(this);
-        if (source?.CompositionTarget == null || win == null) return;
-
-        var m = source.CompositionTarget.TransformFromDevice;
-        var tl = m.Transform(new Point(b.Value.Left, b.Value.Top));
-        var br = m.Transform(new Point(b.Value.Right, b.Value.Bottom));
-        var localRect = new Rect(
-            new Point(tl.X - win.Left, tl.Y - win.Top),
-            new Point(br.X - win.Left, br.Y - win.Top));
+        if (!IsLoaded) return;
+        Point tl, br;
+        try
+        {
+            tl = PointFromScreen(new Point(b.Value.Left, b.Value.Top));
+            br = PointFromScreen(new Point(b.Value.Right, b.Value.Bottom));
+        }
+        catch { return; }
+        var localRect = new Rect(tl, br);
 
         bool visibleOnThisMonitor = localRect.Top >= 20 && localRect.Top <= h - 48
             && localRect.Right > 40 && localRect.Left < w - 40 && localRect.Width >= 140;
@@ -1217,7 +1238,11 @@ public sealed class SnowCanvas : FrameworkElement
             double fade = Math.Clamp(_shootingStar.Life / _shootingStar.MaxLife, 0, 1);
             var head = new Point(_shootingStar.X, _shootingStar.Y);
             var tail = new Point(_shootingStar.X - _shootingStar.Vx * 0.14, _shootingStar.Y - _shootingStar.Vy * 0.14);
-            var brush = new LinearGradientBrush(Color.FromArgb((byte)(fade * 235), 244, 248, 255), Color.FromArgb(0, 148, 178, 255), head, tail);
+            var brush = new LinearGradientBrush(Color.FromArgb((byte)(fade * 235), 244, 248, 255), Color.FromArgb(0, 148, 178, 255), head, tail)
+            {
+                MappingMode = BrushMappingMode.Absolute,
+            };
+            brush.Freeze();
             dc.DrawLine(new Pen(brush, 1.8) { StartLineCap = PenLineCap.Round }, head, tail);
             dc.DrawEllipse(GetGlowBrush(255, 255, 255, fade * 0.9), null, head, 4.0, 4.0);
         }
@@ -1226,14 +1251,16 @@ public sealed class SnowCanvas : FrameworkElement
     private bool TryGetLocalCursor(out Point local)
     {
         local = default;
-        if (!GetCursorPos(out var pt)) return false;
-        var source = PresentationSource.FromVisual(this);
-        if (source?.CompositionTarget == null) return false;
-        var dip = source.CompositionTarget.TransformFromDevice.Transform(new Point(pt.X, pt.Y));
-        var win = Window.GetWindow(this);
-        if (win == null) return false;
-        local = new Point(dip.X - win.Left, dip.Y - win.Top);
-        return true;
+        if (!IsLoaded || !GetCursorPos(out var pt)) return false;
+        try
+        {
+            local = PointFromScreen(new Point(pt.X, pt.Y));
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private void DrawCrystalFlake(DrawingContext dc, double x, double y, double r, double rot, double alpha)
