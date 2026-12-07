@@ -21,14 +21,16 @@ public partial class SettingsWindow : Window
 
     private readonly SnowSettings _settings;
     private readonly Action _onChanged;
+    private readonly Action _onTriggerEasterEgg;
     private readonly Func<bool> _getAutoStart;
     private readonly Action<bool> _setAutoStart;
     private bool _loading = true;
 
-    public SettingsWindow(SnowSettings settings, Action onChanged, Func<bool> getAutoStart, Action<bool> setAutoStart)
+    public SettingsWindow(SnowSettings settings, Action onChanged, Action onTriggerEasterEgg, Func<bool> getAutoStart, Action<bool> setAutoStart)
     {
         _settings = settings;
         _onChanged = onChanged;
+        _onTriggerEasterEgg = onTriggerEasterEgg;
         _getAutoStart = getAutoStart;
         _setAutoStart = setAutoStart;
         InitializeComponent();
@@ -161,6 +163,7 @@ public partial class SettingsWindow : Window
         ChkTopmost.IsChecked = _settings.Topmost;
         ChkWindowTopDrift.IsChecked = _settings.WindowTopDrift;
         ChkAudioReactive.IsChecked = _settings.AudioReactive;
+        ChkHolidayEggs.IsChecked = _settings.HolidayEasterEggs;
         ChkDayNightAuto.IsChecked = _settings.DayNightAuto;
         ChkAnimatedCursors.IsChecked = _settings.AnimatedCursors;
         ChkAutoPause.IsChecked = _settings.AutoPauseFullscreen;
@@ -226,6 +229,7 @@ public partial class SettingsWindow : Window
         _settings.Topmost = ChkTopmost.IsChecked == true;
         _settings.WindowTopDrift = ChkWindowTopDrift.IsChecked == true;
         _settings.AudioReactive = ChkAudioReactive.IsChecked == true;
+        _settings.HolidayEasterEggs = ChkHolidayEggs.IsChecked == true;
         _settings.DayNightAuto = ChkDayNightAuto.IsChecked == true;
         _settings.AnimatedCursors = ChkAnimatedCursors.IsChecked == true;
         _settings.AutoPauseFullscreen = ChkAutoPause.IsChecked == true;
@@ -314,6 +318,11 @@ public partial class SettingsWindow : Window
         _onChanged();
         BuildCursorGallery();
         UpdateCustomPathLabel();
+    }
+
+    private void OnTriggerEasterEgg(object sender, RoutedEventArgs e)
+    {
+        _onTriggerEasterEgg();
     }
 
     private async void OnRefreshWeather(object sender, RoutedEventArgs e)

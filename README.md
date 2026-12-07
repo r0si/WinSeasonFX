@@ -1,10 +1,22 @@
-# WinSeasonFX v3.0
+# WinSeasonFX v3.1
 
-Lightweight native **Windows 10/11** desktop seasonal, weather, audio-reactive & animated cursor skin tray app (.NET 9 WPF, 60 FPS zero-GC hardware-accelerated, click-through overlay, independent 11-state `.ani` system cursor engine).
+Lightweight native **Windows 10/11** desktop seasonal, weather, audio-reactive, holiday Easter egg & animated cursor skin tray app (.NET 9 WPF, 60 FPS zero-GC hardware-accelerated, click-through overlay, independent 11-state `.ani` system cursor engine).
 
-轻量级原生 **Windows 桌面季节/天气/音乐律动特效与动态鼠标指针皮肤**托盘小工具（.NET 9 WPF 零 GC 硬件加速，完全鼠标穿透不抢焦点，光标皮肤与桌面特效完全解耦，可独立开关）。
+轻量级原生 **Windows 桌面季节/天气/音乐律动/节日彩蛋与动态鼠标指针皮肤**托盘小工具（.NET 9 WPF 零 GC 硬件加速，完全鼠标穿透不抢焦点，光标皮肤与桌面特效完全解耦，可独立开关）。
 
-## What's New in v3.0 / 核心功能亮点
+## What's New in v3.1 / 核心功能亮点
+
+### 0. 🎉 9 大主题专属节日彩蛋（`Ctrl + Alt + E` 随时触发 / 定时偶发）
+- 🎄 **圣诞节**：圣诞老人驯鹿雪橇飞跃夜空 + 礼物盒掉落
+- 🏮 **新春佳节**：5 波多色新春烟花盛放 + 红包雨
+- 🎃 **万圣节**：满月女巫扫帚掠过 + 发光魔法南瓜
+- ❄️ **冬季飘雪**：极地极光幕布（Aurora Borealis）+ 巨型冰晶雪花
+- 🌌 **静谧星夜**：英仙座流星雨（11 颗连发流星）
+- 🌧️ **细雨涟漪**：远空柔闪雷光 + 雨后梦幻彩虹弧
+- 🌸 **春日樱花**：浪漫樱吹雪旋风
+- 🌟 **夏夜萤火**：萤火虫星河漩涡
+- 🍁 **秋日落叶**：金秋旋风枫叶雨
+- 支持全局快捷键 **`Ctrl + Alt + E`**、托盘右键或设置中心「🎉 触发当前节日彩蛋」随时触发，也会在日常使用中每隔十余分钟惊喜偶发一次。
 
 ### 1. 内置 RIFF `.ani` 动态光标引擎（全 11 态覆盖 + 独立运行）
 - **真正会动的系统指针**：纯 C# 内置 RIFF `.ani` 编码器，自动生成 12 帧旋转等待/后台繁忙光环与 8 帧呼吸闪烁悬停光标（西瓜闪星 / 水晶光晕），并本地缓存秒切。

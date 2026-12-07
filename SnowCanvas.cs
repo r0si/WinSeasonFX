@@ -70,6 +70,7 @@ public sealed class SnowCanvas : FrameworkElement
     private readonly List<ClickRipple> _clickRipples = new(12);
     private readonly List<BurstSpark> _sparks = new(48);
     private ShootingStar _shootingStar;
+    private readonly EasterEggRenderer _easterEgg = new();
     private bool _wasLeftDown;
 
     private const int DriftBins = 96;
@@ -121,6 +122,13 @@ public sealed class SnowCanvas : FrameworkElement
         _activeTheme = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme, _settings.DayNightAuto);
         _cornerCacheKey = "";
         SyncParticles(forceRebuild: true);
+        InvalidateVisual();
+    }
+
+    public void TriggerEasterEgg()
+    {
+        if (ActualWidth < 10 || ActualHeight < 10) return;
+        _easterEgg.Trigger(_activeTheme, ActualWidth, ActualHeight);
         InvalidateVisual();
     }
 
@@ -475,6 +483,9 @@ public sealed class SnowCanvas : FrameworkElement
                 };
             }
         }
+
+        // Advance holiday Easter egg spectacle & ambient auto-trigger
+        _easterEgg.Update(dt, w, h, _activeTheme, _settings.HolidayEasterEggs);
 
         InvalidateVisual();
     }
@@ -1196,6 +1207,9 @@ public sealed class SnowCanvas : FrameworkElement
             double fade = Math.Clamp(sp.Life / sp.MaxLife, 0, 1);
             dc.DrawEllipse(GetGlowBrush(sp.Cr, sp.Cg, sp.Cb, fade * 0.9), null, new Point(sp.X, sp.Y), sp.R * 1.5, sp.R * 1.5);
         }
+
+        // 5. Holiday / seasonal Easter egg spectacle
+        _easterEgg.Render(dc, w, h, tSec);
 
         // Shooting star streak in starry theme
         if (_activeTheme == "starry" && _shootingStar.Life > 0)

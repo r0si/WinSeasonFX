@@ -45,16 +45,15 @@ public partial class App : System.Windows.Application
         SyncCursorSkin();
         InitTrayIcon();
 
-        // Register global Ctrl+Alt+S toggle hotkey
-        _hotkey = new GlobalHotkeyHost(() =>
-        {
-            Dispatcher.Invoke(() =>
+        // Register global Ctrl+Alt+S (toggle) and Ctrl+Alt+E (holiday Easter egg) hotkeys
+        _hotkey = new GlobalHotkeyHost(
+            onToggle: () => Dispatcher.Invoke(() =>
             {
                 _settings.Enabled = !_settings.Enabled;
                 ApplyAndSave();
                 _settingsWindow?.SyncControlsFromSettings();
-            });
-        });
+            }),
+            onEasterEgg: () => Dispatcher.Invoke(TriggerEasterEgg));
 
         // Periodic weather refresh when Theme == "weather"
         _weatherTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
@@ -140,7 +139,7 @@ public partial class App : System.Windows.Application
             _settingsWindow.Activate();
             return;
         }
-        _settingsWindow = new SettingsWindow(_settings, ApplyAndSave, IsAutoStartEnabled, SetAutoStart);
+        _settingsWindow = new SettingsWindow(_settings, ApplyAndSave, TriggerEasterEgg, IsAutoStartEnabled, SetAutoStart);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
         _settingsWindow.Activate();
@@ -224,6 +223,10 @@ public partial class App : System.Windows.Application
         toggleItem.Click += (_, _) => { _settings.Enabled = !_settings.Enabled; ApplyAndSave(); };
         menu.Items.Add(toggleItem);
 
+        var eggItem = new Forms.ToolStripMenuItem($"🎉 触发节日彩蛋 (Ctrl+Alt+E)");
+        eggItem.Click += (_, _) => TriggerEasterEgg();
+        menu.Items.Add(eggItem);
+
         var startupItem = new Forms.ToolStripMenuItem("开机自动启动") { Checked = IsAutoStartEnabled() };
         startupItem.Click += (_, _) => { SetAutoStart(!IsAutoStartEnabled()); RebuildMenu(); };
         menu.Items.Add(startupItem);
@@ -266,6 +269,19 @@ public partial class App : System.Windows.Application
         var old = _tray.ContextMenuStrip;
         _tray.ContextMenuStrip = BuildMenu();
         old?.Dispose();
+    }
+
+    public void TriggerEasterEgg()
+    {
+        if (!_settings.Enabled)
+        {
+            _settings.Enabled = true;
+            ApplyAndSave();
+            _settingsWindow?.SyncControlsFromSettings();
+        }
+        foreach (var ov in _overlays) ov.TriggerEasterEgg();
+        string effective = ThemeResolver.ResolveEffective(_settings.Theme, DateTime.Now, WeatherThemeService.CurrentWeatherTheme, _settings.DayNightAuto);
+        LogDiag($"Easter egg triggered: {effective} ({EasterEggRenderer.LabelOf(effective)})");
     }
 
     private void SyncCursorSkin()

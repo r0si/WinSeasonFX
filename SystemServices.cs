@@ -108,7 +108,8 @@ public static class WeatherThemeService
 }
 
 /// <summary>
-/// Registers a system-wide Ctrl+Alt+S hotkey using a lightweight WinForms NativeWindow.
+/// Registers system-wide Ctrl+Alt+S (toggle overlay) and Ctrl+Alt+E (trigger holiday Easter egg)
+/// hotkeys using a lightweight WinForms NativeWindow.
 /// </summary>
 public sealed class GlobalHotkeyHost : NativeWindow, IDisposable
 {
@@ -116,7 +117,8 @@ public sealed class GlobalHotkeyHost : NativeWindow, IDisposable
     private const uint MOD_ALT = 0x0001;
     private const uint MOD_CONTROL = 0x0002;
     private const uint MOD_NOREPEAT = 0x4000;
-    private const int HOTKEY_ID = 0x5753;
+    private const int HOTKEY_TOGGLE_ID = 0x5753;
+    private const int HOTKEY_EGG_ID = 0x5745;
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
@@ -124,30 +126,38 @@ public sealed class GlobalHotkeyHost : NativeWindow, IDisposable
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
-    private readonly Action _onPressed;
-    private bool _registered;
+    private readonly Action _onToggle;
+    private readonly Action? _onEasterEgg;
+    private bool _regToggle;
+    private bool _regEgg;
 
-    public GlobalHotkeyHost(Action onPressed)
+    public GlobalHotkeyHost(Action onToggle, Action? onEasterEgg = null)
     {
-        _onPressed = onPressed;
+        _onToggle = onToggle;
+        _onEasterEgg = onEasterEgg;
         CreateHandle(new CreateParams());
-        _registered = RegisterHotKey(Handle, HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (uint)Keys.S);
-        App.LogDiag($"Global hotkey Ctrl+Alt+S registered={_registered}");
+        _regToggle = RegisterHotKey(Handle, HOTKEY_TOGGLE_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (uint)Keys.S);
+        _regEgg = RegisterHotKey(Handle, HOTKEY_EGG_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (uint)Keys.E);
+        App.LogDiag($"Global hotkeys registered: Ctrl+Alt+S={_regToggle}, Ctrl+Alt+E={_regEgg}");
     }
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == HOTKEY_ID)
-            _onPressed();
+        if (m.Msg == WM_HOTKEY)
+        {
+            int id = m.WParam.ToInt32();
+            if (id == HOTKEY_TOGGLE_ID) _onToggle();
+            else if (id == HOTKEY_EGG_ID) _onEasterEgg?.Invoke();
+        }
         base.WndProc(ref m);
     }
 
     public void Dispose()
     {
-        if (_registered && Handle != IntPtr.Zero)
+        if (Handle != IntPtr.Zero)
         {
-            UnregisterHotKey(Handle, HOTKEY_ID);
-            _registered = false;
+            if (_regToggle) { UnregisterHotKey(Handle, HOTKEY_TOGGLE_ID); _regToggle = false; }
+            if (_regEgg) { UnregisterHotKey(Handle, HOTKEY_EGG_ID); _regEgg = false; }
         }
         DestroyHandle();
     }

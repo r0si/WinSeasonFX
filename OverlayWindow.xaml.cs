@@ -103,6 +103,8 @@ public partial class OverlayWindow : Window
         Canvas.NotifySettingsChanged();
     }
 
+    public void TriggerEasterEgg() => Canvas.TriggerEasterEgg();
+
     public void SyncBounds()
     {
         var wa = _screen.WorkingArea;

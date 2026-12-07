@@ -6,7 +6,7 @@ namespace WinSeasonFX;
 
 public sealed class SnowSettings
 {
-    public const string AppVersion = "3.0.0";
+    public const string AppVersion = "3.1.0";
 
     public bool Enabled { get; set; } = true;
     /// <summary>"auto", "weather", or a specific theme id.</summary>
@@ -22,6 +22,7 @@ public sealed class SnowSettings
     public bool WindowTopDrift { get; set; } = true;
     public bool DayNightAuto { get; set; } = true;
     public bool AudioReactive { get; set; } = true;
+    public bool HolidayEasterEggs { get; set; } = true;
     public bool AnimatedCursors { get; set; } = true;
     /// <summary>"burst", "ripple", or "off".</summary>
     public string ClickEffect { get; set; } = "burst";
